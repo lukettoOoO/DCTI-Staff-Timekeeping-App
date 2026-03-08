@@ -18,3 +18,6 @@
 #### Development environment:
 - I am using Nextcloud AIO instance using Docker
 - After creating a skeleton app at https://apps.nextcloud.com/developer/apps/generate, the template app has to be copied in a directory in `/custom_apps/timekeeping_app` (for example) - in my case, the `/custom_apps` directory can be found in the Docker volumes directory: `/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps` but this depends on the Nextcloud instance running on the system (used this tutorial for info: https://cloud.nextcloud.com/s/iyNGp8ryWxc7Efa?dir=/2%20Develop%20your%20first%20Hello%20World%20app&editing=false&openfile=true)
+
+#### Useful commands:
+- Nextcloud logs command for debugging: `sudo tail -f /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/data/nextcloud.log`

@@ -10,55 +10,23 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
-use OCP\Files\IRootFolder;
 use OCP\IUserSession;
+use OCA\DCTIStaffTimekeepingApp\Data\DataService;
+
+// handles the main user interface and HTTP requests
 
 class PageController extends Controller {
-	private IUserSession $userSession;
-    private IRootFolder $storage;
+	private IUserSession $userSession; // logged in user
+	private DataService $dataService; // custom class for data extraction
 
     public function __construct(
 		string $appName, 
 		IRequest $request,
 		IUserSession $userSession,
-		IRootFolder $storage) {
+		DataService $dataService) {
         	parent::__construct($appName, $request);
 			$this->userSession = $userSession;
-			$this->storage = $storage;
-    }
-
-	public function writeContentToFile($content) {
-		$user = $this->userSession->getUser();
-		if($user === null) {
-            throw new \Exception('User not logged in!');
-        }
-
-        $userFolder = $this->storage->getUserFolder($user->getUID());
-
-        // check if file exists and write to it if possible
-        try {
-            try {
-                $file = $userFolder->get('myfile.txt');
-            } catch(\OCP\Files\NotFoundException $e) {
-                $userFolder->touch('myfile.txt');
-                $file = $userFolder->newFile('myfile.txt');
-            }
-
-            // the id can be accessed by $file->getId();
-            if ($file instanceof \OCP\Files\File) {
-				$file->putContent($content);
-				return true;
-			} else {
-				throw new \Exception('The input file is a directory!');
-			}
-
-			return false;
-
-        } catch(\OCP\Files\NotPermittedException $e) {
-            throw new \Exception('Cant write to file due to permissions!' . $e->getMessage());
-        } catch(\Exception $e) {
-			throw new \Exception('Storage error!' . $e->getMessage());
-		}
+			$this->dataService = $dataService;
     }
 
     #[NoCSRFRequired]
@@ -67,10 +35,12 @@ class PageController extends Controller {
     public function index(?string $getParameter): TemplateResponse {
 		$errorMessage = '';
 
+		// if user triggered write for the info file
         if($getParameter === 'write') {
 			try {
-				$content = "This file was written at: " . date('Y-m-d H:i:s');
-				$writeSuccess = $this->writeContentToFile($content);
+				// extract all possible data from the user
+				$content = $this->dataService->getData($this->userSession->getUser()->getUID());
+				$writeSuccess = $this->dataService->writeContentToFile($content); // save info file in the user's root folder
 				
 				if($writeSuccess) {
 					$getParameter = 'write_success';
@@ -83,6 +53,7 @@ class PageController extends Controller {
 			}
 		}
 	
+		// render 'index.php' template and pass the current state variables to frontend
 		return new TemplateResponse(
 				$this->appName,
 				'index',
