@@ -8,12 +8,19 @@ use OCP\Files\IRootFolder;
 use OCP\IUserSession;
 use OCP\IURLGenerator;
 
-// extracting detailed user/file metadata and writing it to storage
-class DataService {
+/**
+ * handles extracting detailed user/file metadata and writing it to storage
+ */
+class UserDataService {
     private IUserSession $userSession;
     private IRootFolder $storage;
     private IURLGenerator $urlGenerator;
 
+    /**
+     * @param IUserSession $userSession
+     * @param IRootFolder $storage Nextcloud virtual filesystem
+     * @param IURLGenerator $urlGenerator Used for building URLs
+     */
     public function __construct(
         IUserSession $userSession,
         IRootFolder $storage, // Nextcloud virtual filesystem
@@ -24,7 +31,13 @@ class DataService {
         $this->urlGenerator = $urlGenerator;
     }
 
-    private function getAvatarUrl($uid) : string {
+    /**
+     * get the absolute avatar URL for a user ID
+     *
+     * @param string $uid the user ID
+     * @return string
+     */
+    private function getAvatarUrl(string $uid) : string {
 		$size = 64;
 		$avatarUrl = $this->urlGenerator->linkToRouteAbsolute('core.avatar.getAvatar', [
 			'userId' => $uid,
@@ -33,6 +46,12 @@ class DataService {
 		return $avatarUrl;
 	}
 
+    /**
+     * recursively traverses a folder and returns all internal file paths
+     *
+     * @param \OCP\Files\Folder $folder the Nextcloud folder object
+     * @return string[] array of corresponding file paths
+     */
     private function getAllFilePaths(\OCP\Files\Folder $folder) : array {
 		$paths = [];
 
@@ -53,8 +72,13 @@ class DataService {
 		return $paths;
 	}
 
-    // extract metadata
-	public function getData($uid) : string {
+    /**
+     * extacts detailed user metadata and file information as a JSON string
+     *
+     * @param string $uid the user ID
+     * @return string JSON-encoded representation of the metadata
+     */
+	public function getData(string $uid) : string {
 		$content = [];
 		
 		// user data provided by the IUser interface
@@ -163,8 +187,14 @@ class DataService {
 		return json_encode($content, JSON_PRETTY_PRINT);
 	}
 
-    // save metadata content to a 'data.json' file located in the user's root folder
-	public function writeContentToFile($content) {
+    /**
+     * saves metadata content to a 'data.json' file located within the user's root folder
+     *
+     * @param string $content The JSON data content to write
+     * @return bool true if successful, false otherwise
+     * @throws \Exception if the user is not logged in, or if storage operations fail
+     */
+	public function writeContentToFile(string $content): bool {
 		$user = $this->userSession->getUser();
 		if($user === null) {
             throw new \Exception('User not logged in!');
