@@ -2,7 +2,7 @@
 <html>
 
 <head>
-    <title>Hello World Page</title>
+    <title>DCTI Staff Timekeeping</title>
     <style>
 
         myPageContent {
@@ -29,34 +29,8 @@
     <myPageContent>
         <?php
         $getParameter = $_['myMessage']; // accessing variables passed from the controller using the global $_ array (this is specific the the Nextcloud API)
-
-        if (isset($getParameter) && $getParameter !== '') {
-            if($getParameter === 'write_success') {
-                echo '<myHeader>File created successfully!</myHeader>';
-                // display a back button
-                $submitGetParameter = ''; // if back button is pressed, return to default state
-                $buttonText = 'Back';
-            }
-            if($getParameter === 'error') {
-                echo '<myHeader style="background-color: red;">Error writing to file!</myHeader>';
-                echo '<p style="color: white; background: #333;>Details: ' . ($_['techError'] ?? 'Unknown error!') . '</p>';
-                // display a retry button
-                $submitGetParameter = '';
-                $buttonText = 'Retry';
-            }
-        } else {
-            // if no get parameters were specified (default state)
-            // display a "Click to write file" button
-            $submitGetParameter = 'write';
-            $buttonText = 'Click to write file';
-        }
+        
         ?>
-        <!-- Display the button -->
-        <form method="GET" action="">
-            <button type="submit" name="getParameter" value="<?php echo $submitGetParameter; ?>">
-                <?php echo $buttonText; ?>
-            </button>
-        </form>
     </myPageContent>
 </body>
 

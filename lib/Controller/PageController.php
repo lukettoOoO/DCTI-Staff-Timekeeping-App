@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\DCTIStaffTimekeepingApp\Controller;
 
+use OCA\DCTIStaffTimekeepingApp\Data\TimetableDataService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -12,53 +13,39 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\IUserSession;
 use OCA\DCTIStaffTimekeepingApp\Data\UserDataService;
+use OCP\AppFramework\Http\TextPlainResponse;
+use OCP\Http\Client\IClientService;
+
 
 // handles the main user interface and HTTP requests
 
 class PageController extends Controller {
 	private IUserSession $userSession; // logged in user
 	private UserDataService $userDataService; // custom class for data extraction
+	private IClientService $clientService;
+	private TimetableDataService $timetableDataService;
 
     public function __construct(
 		string $appName, 
 		IRequest $request,
 		IUserSession $userSession,
-		UserDataService $userDataService) {
+		UserDataService $userDataService,
+		IClientService $clientService,
+		TimetableDataService $timetableDataService) {
         	parent::__construct($appName, $request);
 			$this->userSession = $userSession;
 			$this->userDataService = $userDataService;
+			$this->clientService = $clientService;
+			$this->timetableDataService = $timetableDataService;
     }
 
     #[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/')]
-    public function index(?string $getParameter): TemplateResponse {
-		$errorMessage = '';
+	public function index(?string $getParameter): TextPlainResponse {
+		$timetableFilePath = $this->timetableDataService->downloadTimetable('https://uptro29158-my.sharepoint.com/:x:/g/personal/ana_dan_upt_ro/IQDDx-awZXBRRLYZuHigTmGPAcwxeBOV6yr2kTruw5XhFwA?download=1');
+		$timetableData = $this->timetableDataService->extractTimetableData($timetableFilePath);
 
-		// if user triggered write for the info file
-        if($getParameter === 'write') {
-			try {
-				// extract all possible data from the user
-				$content = $this->userDataService->getData($this->userSession->getUser()->getUID());
-				$writeSuccess = $this->userDataService->writeContentToFile($content); // save info file in the user's root folder
-				
-				if($writeSuccess) {
-					$getParameter = 'write_success';
-				} else {
-					$getParameter = 'error';
-				}
-			} catch (\Exception $e) {
-				$getParameter = 'error';
-				$errorMessage = $e->getMessage();
-			}
-		}
-	
-		// render 'index.php' template and pass the current state variables to frontend
-		return new TemplateResponse(
-				$this->appName,
-				'index',
-				['myMessage' => $getParameter ?: '',
-				'writeError' => $errorMessage]
-			);
-    }
+		return new TextPlainResponse(json_encode($timetableData) ?? 'Error: Unable to download timetable data');
+	}
 }
