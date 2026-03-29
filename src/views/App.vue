@@ -1,9 +1,10 @@
 <script setup lang="ts">
 	import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 	import NcContent from '@nextcloud/vue/components/NcContent'
-	import { ref } from 'vue'
+	import { ref, computed } from 'vue'
 	import axios from '@nextcloud/axios'
 	import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+	import * as XLSX from 'xlsx'
 
 	interface Course {
 		activity: string
@@ -20,16 +21,29 @@
 	const editingIndex = ref<number | null>(null)
 	const editForm = ref<Partial<Course>>({})
 	const newCourse = ref<Partial<Course>>({ activity: '', staff: '', location: '', type: 'c' })
+	const currentUser = ref<string>('')
+	const showOnlyMyCourses = ref<boolean>(false)
 
+	function getOriginalIndex(fileredIndex: number): number {
+		const targetCourse = filteredCoursesList.value[fileredIndex]
+		return coursesList.value.findIndex(course => course === targetCourse)
+	}
+		
 	// delete course from the list
 	function deleteCourse(index: number) {
-		coursesList.value.splice(index, 1)
+		const realIndex = getOriginalIndex(index)
+		if(realIndex !== -1) {
+			coursesList.value.splice(realIndex, 1)
+		}
 	}
 
 	function startEdit(index: number) {
-		editingIndex.value = index
-		// clone the course data to avoid direct mutation while editing
-		editForm.value = { ...coursesList.value[index] }
+		const realIndex = getOriginalIndex(index)
+		if(realIndex !== -1) {
+			editingIndex.value = realIndex
+			// clone the course data to avoid direct mutation while editing
+			editForm.value = { ...coursesList.value[realIndex] }
+		}
 	}
 	
 	// save edit
@@ -57,6 +71,37 @@
 		}
 	}
 
+	function normalizeText(text: string) {
+		// remove accents and convert to lowercase for better name matching
+		return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+	}
+
+	function isMyCourse(staffName: string, fullName: string): boolean {
+		if(!staffName || !fullName) return false
+
+		const normStaff = normalizeText(staffName)
+		const normUser = normalizeText(fullName)
+
+		const staffParts = normStaff.replace(/\./g, ' ').split(/\s+/).filter(p => p.length > 0)
+		const userParts = normUser.split(/\s+/).filter(p => p.length > 0)
+
+		if(staffParts.length >= 2) {
+			const lastName = staffParts[staffParts.length - 1]
+			const initial = staffParts[0]?.[0]
+			const hasLastNameMatch = userParts.some(p => p === lastName)
+			const hasInitialMatch = !!initial && userParts.some(p => p[0] === initial)
+			return hasLastNameMatch && hasInitialMatch
+		}
+		return normUser.includes(normStaff) || normStaff.includes(normUser)
+	}
+
+	const filteredCoursesList = computed(() => {
+		if (!showOnlyMyCourses.value || !currentUser.value) {
+			return coursesList.value
+		}
+		return coursesList.value.filter(course => isMyCourse(course.staff, currentUser.value))
+	})
+
 	async function submitForm() {
 		if (!fileInput.value?.files?.length) {
 			uploadStatus.value = "Please select a file!"
@@ -75,6 +120,11 @@
 					'Content-Type': 'multipart/form-data'
 				}
 			})
+			console.log("User:", response.data.user)
+			if(response.data.user) {
+				currentUser.value = response.data.user
+			}
+
 			console.log("Total extracted data:", response.data)
 			const rawData = response.data?.data || response.data || {}
 			const extractedData = rawData.courses || []
@@ -87,6 +137,31 @@
 			console.error(error)
 		}
 	}
+
+	function exportToExcel() {
+		const dataToExport = filteredCoursesList.value.map(course => ({
+			'Course Name': course.activity,
+			'Staff': course.staff,
+			'Location': course.location || '',
+			'Type': course.type || ''
+		}))
+
+		if(dataToExport.length === 0) {
+			uploadStatus.value = "No courses to export!"
+			return
+		}
+
+		// create a worksheet starting from the data as json
+		const worksheet = XLSX.utils.json_to_sheet(dataToExport)
+		// create a workbook
+		const workbook = XLSX.utils.book_new()
+		// append the worksheet to the workbook
+		XLSX.utils.book_append_sheet(workbook, worksheet, 'Courses')
+		// generate file and initiate download
+		XLSX.writeFile(workbook, `courses_${currentUser.value}.xlsx`)
+		uploadStatus.value = "Courses exported to Excel successfully!"
+	}
+
 </script>
 
 <template>
@@ -110,7 +185,17 @@
 
 				<!-- output th interactive list only if we have courses to show-->
 				<div v-if="coursesList.length > 0" :class="$style.coursesContainer">
-					<h3>Courses</h3>
+
+					<div :class="$style.tableHeader">
+						<h3>Courses</h3>
+
+						<label v-if="currentUser" :class="$style.inputGroup">
+							<input type="checkbox" v-model="showOnlyMyCourses" />
+							<span>Show only my courses ({{ currentUser }})</span>
+						</label>
+
+						<button type="button" @click="exportToExcel" class="button success">Export file</button>
+					</div>
 
 					<!-- scrollable table container-->
 					<div :class="$style.tableWrapper">
@@ -124,7 +209,7 @@
 							</thead>
 							<tbody>
 								<!-- iterate over courses-->
-								<tr v-for="(course, index) in coursesList" :key="index">
+								<tr v-for="(course, index) in filteredCoursesList" :key="index">
 									<!-- if this row is being edited, show input fields-->
 									<template v-if="editingIndex === index">
 										<td><input type="text" v-model="editForm.activity"/></td>
@@ -250,6 +335,41 @@
 .table td:last-child {
     white-space: nowrap;
     width: 150px;
+}
+
+.tableHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.tableHeader h3 {
+    margin: 0;
+}
+
+.toggleWrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 8px 12px;
+    background-color: var(--color-background-dark, #f5f5f5);
+    border-radius: var(--border-radius-large, 8px);
+    border: 1px solid var(--color-border, #ccc);
+}
+
+.toggleWrapper input[type="checkbox"] {
+    cursor: pointer;
+    width: 16px;
+    height: 16px;
+}
+
+.headerActions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
 }
 
 </style>

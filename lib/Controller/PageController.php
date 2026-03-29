@@ -93,13 +93,15 @@ class PageController extends Controller {
 		if (move_uploaded_file($uploadedFile['tmp_name'], $tmpFilePath)) {
 			try {
 				$timetableData = $this->timetableDataService->extractTimetableData($tmpFilePath);
+				$currentUserData = $this->userSession->getUser();
+				$username = $currentUserData->getDisplayName();
 
 				if (file_exists($tmpFilePath)) {
 					unlink($tmpFilePath);
 				}
 
 				return new DataResponse([
-					'user' => '',
+					'user' => $username,
 					'status' => 'success',
 					'data' => $timetableData
 				]);
