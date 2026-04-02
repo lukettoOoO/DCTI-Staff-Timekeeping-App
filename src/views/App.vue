@@ -11,9 +11,17 @@
 		location: string
 		type: string
 		day: string
-		time: string
+		start_time: string
+		end_time: string
 		duration_hours: number
 	}
+
+	const availableTypes = ['c', 's', 'l', 'p']
+	const availableDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+	const availableHours = [
+		'08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
+    	'14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'
+	]
 
 	const fileInput = ref<HTMLInputElement | null>(null)
 	const uploadStatus = ref('')
@@ -27,11 +35,29 @@
 		staff: '', 
 		location: '', 
 		type: 'c', 
-		day: '', 
-		time: '', 
-		duration_hours: 1 })
+		day: 'Monday', 
+		start_time: '08:00',
+		end_time: '10:00',
+		duration_hours: 2 })
 	const currentUser = ref<string>('')
 	const showOnlyMyCourses = ref<boolean>(false)
+
+	const searchQuery = ref<string>('')
+
+	function calculateDuration(start?: string, end?: string): number {
+		if(!start || !end) return 0
+		const startHour = parseInt(start.split(':')[0] ?? '0', 10)
+		const endHour = parseInt(end.split(':')[0] ?? '0', 10)
+		return Math.max(0, endHour - startHour)
+	}
+
+	function updateEditDuration() {
+		editForm.value.duration_hours = calculateDuration(editForm.value.start_time, editForm.value.end_time)
+	}
+
+	function updateNewCourseDuration() {
+		newCourse.value.duration_hours = calculateDuration(newCourse.value.start_time, newCourse.value.end_time)
+	}
 
 	function getOriginalIndex(fileredIndex: number): number {
 		const targetCourse = filteredCoursesList.value[fileredIndex]
@@ -76,7 +102,7 @@
 	function addCourse() {
 		if (newCourse.value.activity && newCourse.value.staff) {
 			coursesList.value.push(newCourse.value as Course)
-			newCourse.value = { activity: '', staff: '', location: '', type: 'c' }
+			newCourse.value = { activity: '', staff: '', location: '', type: 'c', day: 'Monday', start_time: '08:00', end_time: '10:00', duration_hours: 2 }
 		}
 	}
 
@@ -126,10 +152,28 @@
 	}
 
 	const filteredCoursesList = computed(() => {
-		if (!showOnlyMyCourses.value || !currentUser.value) {
-			return coursesList.value
+		let list = coursesList.value
+
+		// filter by 'my courses' if checked
+		if (showOnlyMyCourses.value && currentUser.value) {
+			list = list.filter(course => isMyCourse(course.staff, currentUser.value))
 		}
-		return coursesList.value.filter(course => isMyCourse(course.staff, currentUser.value))
+
+		// filter by search query
+		if (searchQuery.value.trim() !== '') {
+			const q = searchQuery.value.toLowerCase().trim()
+			list = list.filter(course => {
+				return (
+					(course.activity || '').toLowerCase().includes(q) ||
+					(course.staff || '').toLowerCase().includes(q) ||
+					(course.location || '').toLowerCase().includes(q) ||
+					(course.type || '').toLowerCase().includes(q) ||
+					(course.day || '').toLowerCase().includes(q)
+				)
+			})
+		}
+
+		return list
 	})
 
 	function hasResponseData(error: unknown): error is { response: { data: { error?: string } } } {
@@ -168,7 +212,31 @@
 			console.log("Total extracted data:", response.data)
 			const rawData = response.data?.data || response.data || {}
 			const extractedData = rawData.courses || []
-			coursesList.value = extractedData.filter((item: any) => item.type && item.type.toLowerCase() === 'c')
+
+			coursesList.value = extractedData.map((course: any) => {
+				let start = '08:00'
+				let end = '10:00'
+				if(course.time && course.time.includes('-')) {
+					const parts = course.time.split('-')
+					start = parts[0].trim()
+					end = parts[1].trim()
+				}
+
+				// if backend sent "8" instead of "08:00", for example
+				if(!start.includes(':')) {
+					start = start.padStart(2, '0') + ':00'
+				}
+				if(!end.includes(':')) {
+					end = end.padStart(2, '0') + ':00'
+				}
+
+				return {
+					...course,
+					start_time: start,
+					end_time: end,
+					duration_hours: calculateDuration(start, end)
+				}
+			})
 			console.log("Extracted courses:", coursesList.value)
 
 			uploadStatus.value = "File uploaded successfully!"
@@ -208,11 +276,23 @@
 
 					<div :class="$style.tableHeader">
 						<h3>Courses</h3>
-
-						<label v-if="currentUser" :class="$style.inputGroup">
-							<input type="checkbox" v-model="showOnlyMyCourses" />
-							<span>Show only my courses ({{ currentUser }})</span>
-						</label>
+						
+						<div :class="$style.headerActions">
+							<!-- search bar -->
+							 <div :class="$style.inputGroup">
+								<input
+									type="text"
+									v-model="searchQuery"
+									placeholder="Search by name, staff, group..."
+									:class="$style.searchInput"
+								/>
+							 </div>
+							 <!-- my courses checkbox -->
+							  <label v-if="currentUser" :class="$style.inputGroup">
+								<input type="checkbox" v-model="showOnlyMyCourses" />
+								<span>Show only my courses ({{ currentUser }})</span>
+							  </label>
+						</div>
 					</div>
 
 					<!-- scrollable table container-->
@@ -220,8 +300,14 @@
 						<table :class="$style.table">
 							<thead>
 								<tr>
-									<th>Course Name</th>
+									<th>Activity Name</th>
+									<th>Type</th>
 									<th>Staff</th>
+									<th>Location</th>
+									<th>Day</th>
+									<th>Start Time</th>
+									<th>End Time</th>
+									<th>Duration (hours)</th>
 									<th>Actions</th>
 								</tr>
 							</thead>
@@ -231,7 +317,36 @@
 									<!-- if this row is being edited, show input fields-->
 									<template v-if="editingIndex === getOriginalIndex(index)">
 										<td><input type="text" v-model="editForm.activity"/></td>
+
+										<td>
+											<select v-model="editForm.type">
+												<option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
+											</select>
+										</td>
+
 										<td><input type="text" v-model="editForm.staff"/></td>
+										<td><input type="text" v-model="editForm.location"/></td>
+
+										<td>
+											<select v-model="editForm.day">
+												<option v-for="d in availableDays" :key="d" :value="d">{{ d }}</option>
+											</select>
+										</td>
+
+										<td>
+											<select v-model="editForm.start_time" @change="updateEditDuration">
+												<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
+											</select>
+										</td>
+
+										<td>
+											<select v-model="editForm.end_time" @change="updateEditDuration">
+												<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
+											</select>
+										</td>
+
+										<td><input type="number" v-model="editForm.duration_hours" readonly disabled/></td>
+
 										<td :class="$style.actionCells">
 											<button type="button" @click="saveEdit" class="button primary">Save</button>
 											<button type="button" @click="cancelEdit" class="button">Cancel</button>
@@ -241,7 +356,13 @@
 									<!-- else show standard text-->
 									<template v-else>
 										<td>{{ course.activity }}</td>
+										<td>{{ course.type }}</td>
 										<td>{{ course.staff }}</td>
+										<td>{{ course.location }}</td>
+										<td>{{ course.day }}</td>
+										<td>{{ course.start_time }}</td>
+										<td>{{ course.end_time }}</td>
+										<td>{{ course.duration_hours }}</td>
 										<td :class="$style.actionsCells">
 											<button type="button" @click="startEdit(index)" class="button">Edit</button>
 											<button type="button" @click="deleteCourse(index)" class="button error">Delete</button>
@@ -252,7 +373,25 @@
 								<!-- add new course row-->
 								<tr>
 									<td><input type="text" v-model="newCourse.activity" placeholder="New course name..."/></td>
+									<td><input type="text" v-model="newCourse.type" placeholder="New course type..."/></td>
 									<td><input type="text" v-model="newCourse.staff" placeholder="New staff name..."/></td>
+									<td><input type="text" v-model="newCourse.location" placeholder="New location..."/></td>
+									<td>
+										<select v-model="newCourse.day">
+											<option v-for="d in availableDays" :key="d" :value="d">{{ d }}</option>
+										</select>
+									</td>
+									<td>
+										<select v-model="newCourse.start_time" @change="updateNewCourseDuration">
+											<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
+										</select>
+									</td>
+									<td>
+										<select v-model="newCourse.end_time" @change="updateNewCourseDuration">
+											<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
+										</select>
+									</td>
+									<td><input type="number" v-model="newCourse.duration_hours" readonly disabled/></td>
 									<td>
 										<button type="button" @click="addCourse" class="button success">Add Course</button>
 									</td>
@@ -278,7 +417,7 @@
     border: 1px solid var(--color-border, #ccc);
     border-radius: var(--border-radius-large, 8px);
     padding: 24px;
-    max-width: 1000px; 
+    max-width: 1400px; 
     width: 100%;
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
@@ -310,14 +449,14 @@
 }
 
 .table {
-    width: 100%;
+    width: max-content;
     border-collapse: collapse;
     margin-top: 0; 
 }
 
 .table th, .table td {
     text-align: left;
-    padding: 12px;
+    padding: 8px 12px; /* 8px top/bottom, 12px left/right */
     border-bottom: 1px solid var(--color-border, #ccc);
 }
 
@@ -329,9 +468,10 @@
     box-shadow: 0 1px 0 var(--color-border, #ccc);
 }
 
-.table input {
+.table input, .table select {
     width: 100%;
-    padding: 8px;
+    max-width: 120px;
+    padding: 6px;
     border: 1px solid var(--color-border, #ccc);
     border-radius: 4px;
 }
@@ -388,6 +528,14 @@
     display: flex;
     align-items: center;
     gap: 16px;
+}
+
+.searchInput {
+    padding: 8px 12px;
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-large, 8px);
+    width: 250px;
+    background-color: var(--color-main-background, #fff);
 }
 
 </style>
