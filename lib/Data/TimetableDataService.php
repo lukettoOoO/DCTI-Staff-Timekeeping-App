@@ -7,6 +7,8 @@ namespace OCA\DCTIStaffTimekeepingApp\Data;
 use OCP\Http\Client\IClientService;
 use Exception;
 use OCP\ITempManager;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use ZipArchive;
 
 class TimetableDataService {
@@ -31,71 +33,104 @@ class TimetableDataService {
         }
 
         // extracting name of the courses and name of the staff
+        $spreadsheet = IOFactory::load($tempFilePath);
+
         $courses = [];
         $unparsed = [];
-        $zip = new ZipArchive();
-        // opening .xlsx as zip file
-        if($zip->open($tempFilePath) === true) {
-            // searching for sharedStrings.xml file (this is the file that contains all the text)
-            $sharedStringsXml = $zip->getFromName('xl/sharedStrings.xml');
-            if($sharedStringsXml !== false) {
-                $xml = simplexml_load_string($sharedStringsXml);
-                if($xml !== false) {
-                    foreach ($xml->children() as $si) { // iterating through each xml node
-                        $text = "";
-                        if(isset($si->t)) { // simple text node
-                            $text = (string)$si->t;
-                        }
-                        else if(isset($si->r)) { // rich text node
-                            foreach($si->r as $r) {
-                                if(isset($r->t)) {
-                                    $text .= (string)$r->t;
-                                }
-                            }
-                        }
-                        // using regex
-                        $text = trim(preg_replace('/\s+/', ' ', $text)); // eliminating whitespace
 
-                        // check if extracted text contains (c), (s), (l), (p), (curs...), (seminar)
+        $daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+        foreach($spreadsheet->getAllSheets() as $sheet) {
+            $sheetName = $sheet->getTitle();
+            $mergedCells = $sheet->getMergeCells();
+            $highestRow = $sheet->getHighestDataRow();
+            $highestColumn = $sheet->getHighestDataColumn();
+            
+            // if sheet empty
+            if($highestRow < 1 || empty($highestColumn)) {
+                continue;
+            }
+
+            $highestColumnIndex = Coordinate::columnIndexFromString($highestColumn);
+
+            $currentDayIndex = -1;
+            $currentTime = 'Unknown';
+
+            // iterating through rows
+            for($row = 1; $row <= $highestRow; $row++) {
+                // time interval is on column B of the table
+                $timeStringRaw = trim((string)$sheet->getCell('B' . $row)->getValue());
+
+                // check if time interval
+                if(preg_match('/^\d{2}-\d{2}$/', $timeStringRaw)) {
+                    $currentTime = $timeStringRaw;
+                    // new day if:
+                    if($currentTime === '08-09') {
+                        $currentDayIndex++;
+                    }
+                }
+
+                // determine current day based on current day index
+                $currentDay = $currentDayIndex >= 0 && $currentDayIndex < count($daysOfWeek)
+                        ? $daysOfWeek[$currentDayIndex]
+                        : 'Unknown';
+                
+                if($currentTime === 'Unknown' || empty($timeStringRaw)) {
+                    continue;
+                }
+
+                // activities start on column C of the table (column index 3)
+                for($colIndex = 3; $colIndex <= $highestColumnIndex; $colIndex++) {
+                    $colLetter = Coordinate::stringFromColumnIndex($colIndex);
+                    $cellAddress = $colLetter . $row;
+                    $cell = $sheet->getCell($cellAddress);
+
+                    // verify if merged cell (activity that takes multiple hours)
+                    $mergeRange = $this->getMergeRange($cellAddress, $mergedCells);
+                    if ($mergeRange) {
+                        [$topLeftStr, $bottomRightStr] = explode(':', $mergeRange);
+                        // if it's not first cell in the area, that means that it was extracted
+                        if($cellAddress !== $topLeftStr) {
+                            continue;
+                        }
+                    }
+
+                    $text = trim((string)$cell->getValue());
+                    $text = preg_replace('/\s+/', ' ', $text); // clear whitespace
+
+                    if(!empty($text)) {
                         if (preg_match('/^(.*?)\s*\(\s*(c|s|l|p|curs[^)]*|seminar)\s*\)(.*)$/ui', $text, $matches)) {
                             $courseName = trim($matches[1]);
-                            $activityType = trim($matches[2]);
-                            $remainder = trim($matches[3]); // everything that's after (c) or (s)
                             
-                            // map seminar to s
+                            if (preg_match('/^(seria|anul|grupa)\s*\d*/ui', $courseName)) {
+                                continue;
+                            }
+
+                            $activityType = trim($matches[2]);
+                            $remainder = trim($matches[3]);
+                            
                             if (strtolower($activityType) === 'seminar') {
                                 $activityType = 's';
                             }
 
-                            // cleaning the remainder
-                            $remainder = ltrim($remainder, ' ,-');
                             $staffName = 'Unknown';
                             $location = 'Unknown';
-                            
+                            $remainder = ltrim($remainder, ' ,-');
+
                             if (!empty($remainder)) {
-                                // extract location with "sala " or "room "
                                 if (preg_match('/(?:sala|room)\s+([^,]+)/ui', $remainder, $locMatch)) {
                                     $location = trim($locMatch[1]);
                                     $remainder = str_replace($locMatch[0], '', $remainder);
-                                } 
-                                // alternatively, check if the whole remainder or end of it is a known short room code (e.g. B021, P14, ASPC)
-                                elseif (preg_match('/^([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui', trim($remainder), $locMatch)) {
+                                } elseif (preg_match('/^([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui', trim($remainder), $locMatch)) {
                                     $location = trim($locMatch[1]);
-                                    $remainder = ''; // no staff, just room
-                                }
-                                elseif (preg_match('/\s([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui', $remainder, $locMatch)) {
+                                    $remainder = ''; 
+                                } elseif (preg_match('/\s([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui', $remainder, $locMatch)) {
                                     $location = trim($locMatch[1]);
-                                    // remove the location part from the end
                                     $remainder = preg_replace('/' . preg_quote($locMatch[0], '/') . '$/ui', '', $remainder);
                                 }
 
-                                // extract staff name splitting by common schedule words or comma/dash
                                 $parts = preg_split('/(sapt|week|luni|marti|miercuri|joi|vineri|monday|tuesday|wednesday|thursday|friday)/i', $remainder);
-                                $potentialStaff = trim($parts[0]);
-                                $potentialStaff = rtrim($potentialStaff, ' ,-');
-                                
-                                // alternatively, if there are commas in the remaining part before "sala", etc...
-                                // we can explode by comma and take the first part
+                                $potentialStaff = rtrim(trim($parts[0]), ' ,-');
                                 $subParts = explode(',', $potentialStaff);
                                 if (!empty($subParts[0])) {
                                     $potentialStaff = trim($subParts[0]);
@@ -104,40 +139,70 @@ class TimetableDataService {
                                 if (strlen($potentialStaff) > 2) {
                                     $staffName = $potentialStaff;
                                 }
+                            }  
+
+                            // calculate total duration of activty based on the number of merged cells
+                            $durationHours = 1;
+                            if($mergeRange) {
+                                $durationHours = $this->calculateDurationInHours($mergeRange);
                             }
 
-                            $key = md5($courseName . $activityType . $staffName . $location);
-                            if (!isset($courses[$key]) && !empty($courseName)) {
+                            $startTimeParts = explode('-', $currentTime);
+                            $startHour = (int)$startTimeParts[0];
+                            $endHour = $startHour + $durationHours;
+                            $formattedTimeRange = sprintf('%02d:00 - %02d:00', $startHour, $endHour);
+
+                            // generate unique id in order to not extract same activity if it repeats itself left-right
+                            $key = md5($courseName . $activityType . $staffName . $location . $currentDay . $formattedTimeRange . $sheetName);
+
+                            if(!isset($courses[$key]) && !empty($courseName)) {
                                 $courses[$key] = [
                                     'activity' => $courseName,
                                     'type' => $activityType,
                                     'staff' => $staffName,
-                                    'location' => $location
+                                    'location' => $location,
+                                    'day' => $currentDay,
+                                    'time' => $formattedTimeRange,
+                                    'duration_hours' => $durationHours,
+                                    'sheet_name' => $sheetName
                                 ];
-                            }
-                        } else {
-                            if(strlen($text) > 15 && !preg_match('/^[A-Z0-9\-\s]+$/', $text) && !str_contains(strtolower($text), 'sala')) {
-                                $unparsed[] = "Unknown format: " . $text;
                             }
                         }
                     }
+                    else {
+                        if(strlen($text) > 15 && !preg_match('/^[A-Z0-9\-\s]+$/', $text) && !str_contains(strtolower($text), 'sala')) {
+                                $unparsed[] = "[Sheet: $sheetName, Day: $currentDay, Time: $currentTime] Format necunoscut: " . $text;
+                            }
+                    }
                 }
             }
-            $zip->close();
-        } else {
-            throw new Exception("Could not open Excel file!");
         }
 
-        // unlink($tempFilePath);
+        unlink($tempFilePath);
 
-        $extractedData = [
+        return [
             'status' => 'OK',
             'extracted_count' => count($courses),
             'unparsed_count' => count($unparsed),
             'courses' => array_values($courses),
             'debug_unparsed' => array_values(array_unique($unparsed))
         ];
-        
-        return $extractedData;
+    }
+
+    private function getMergeRange(string $cellCoordinate, array $mergedCells): ?string {
+        foreach($mergedCells as $range) {
+            if(Coordinate::coordinateIsInsideRange($range, $cellCoordinate)) {
+                return $range;
+            }
+        }
+        return null;
+    }
+
+    private function calculateDurationInHours(string $mergeRange): int {
+        [$topLeft, $bottomRight] = explode(':', $mergeRange);
+        $topRow = Coordinate::indexesFromString($topLeft)[1];
+        $bottomRow = Coordinate::indexesFromString($bottomRight)[1];
+
+        return ($bottomRow - $topRow) + 1;
     }
 }

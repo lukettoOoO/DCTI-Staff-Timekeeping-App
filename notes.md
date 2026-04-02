@@ -21,3 +21,11 @@
 
 #### Useful commands:
 - Nextcloud logs command for debugging: `sudo tail -f /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/data/nextcloud.log`
+
+#### Extra info:
+- Ideal format for timetable data entries, for optimal data extraction:
+*[Numele Disciplinei] ([Tip Activitate]) [Nume Profesor], [Alte detalii/Ziua/Săptămâna]sala [Nume Sală]*
+- Some examples:
+*Introducere in Programare (c) Popescu Ion, sapt 1-7, sala A101*
+*Baze de Date (s) Ionescu Maria sala SPM101*
+*Sisteme de Operare (curs) Munteanu Vasile, luni 10-12 sala P14*

@@ -10,6 +10,9 @@
 		staff: string
 		location: string
 		type: string
+		day: string
+		time: string
+		duration_hours: number
 	}
 
 	const fileInput = ref<HTMLInputElement | null>(null)
@@ -19,7 +22,14 @@
 	const coursesList = ref<Course[]>([])
 	const editingIndex = ref<number | null>(null)
 	const editForm = ref<Partial<Course>>({})
-	const newCourse = ref<Partial<Course>>({ activity: '', staff: '', location: '', type: 'c' })
+	const newCourse = ref<Partial<Course>>({ 
+		activity: '', 
+		staff: '', 
+		location: '', 
+		type: 'c', 
+		day: '', 
+		time: '', 
+		duration_hours: 1 })
 	const currentUser = ref<string>('')
 	const showOnlyMyCourses = ref<boolean>(false)
 
@@ -122,6 +132,15 @@
 		return coursesList.value.filter(course => isMyCourse(course.staff, currentUser.value))
 	})
 
+	function hasResponseData(error: unknown): error is { response: { data: { error?: string } } } {
+		return typeof error === 'object'
+			&& error !== null
+			&& 'response' in error
+			&& typeof (error as { response?: unknown }).response === 'object'
+			&& (error as { response?: unknown }).response !== null
+			&& 'data' in ((error as { response: { data?: unknown } }).response)
+	}
+
 	async function submitForm() {
 		if (!fileInput.value?.files?.length) {
 			uploadStatus.value = "Please select a file!"
@@ -153,9 +172,13 @@
 			console.log("Extracted courses:", coursesList.value)
 
 			uploadStatus.value = "File uploaded successfully!"
-		} catch (error) {
+		} catch (error: unknown) {
 			uploadStatus.value = "Error occurred while uploading."
-			console.error(error)
+			if (hasResponseData(error)) {
+				console.error("Server Error Message:", error.response.data.error)
+			} else {
+				console.error("Upload Error:", error)
+			}
 		}
 	}
 

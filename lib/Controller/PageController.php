@@ -105,7 +105,7 @@ class PageController extends Controller {
 					'status' => 'success',
 					'data' => $timetableData
 				]);
-			} catch (\Exception $e) {
+			} catch (\Throwable $e) {
 				if (file_exists($tmpFilePath)) {
 					unlink($tmpFilePath);
 				}
