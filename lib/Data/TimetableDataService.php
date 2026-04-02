@@ -27,7 +27,7 @@ class TimetableDataService {
         if($mimeType !== 'application/zip' && $mimeType != 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
             $preview = file_get_contents($tempFilePath, false, null, 0, 200);
             unlink($tempFilePath);
-            throw new Exception("Downloaded file is not a .xlsx file! Downloaded file type is '$mimeType' with size '$fileSize'. Preview: " . htmlspecialchars($preview));
+            throw new Exception("Uploaded file is not a .xlsx file! Uploaded file type is '$mimeType' with size '$fileSize'. Preview: " . htmlspecialchars($preview));
         }
 
         // extracting name of the courses and name of the staff
@@ -81,7 +81,7 @@ class TimetableDataService {
                                 // alternatively, check if the whole remainder or end of it is a known short room code (e.g. B021, P14, ASPC)
                                 elseif (preg_match('/^([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui', trim($remainder), $locMatch)) {
                                     $location = trim($locMatch[1]);
-                                    $remainder = ''; // No staff, just room
+                                    $remainder = ''; // no staff, just room
                                 }
                                 elseif (preg_match('/\s([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui', $remainder, $locMatch)) {
                                     $location = trim($locMatch[1]);

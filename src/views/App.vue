@@ -4,7 +4,6 @@
 	import { ref, computed } from 'vue'
 	import axios from '@nextcloud/axios'
 	import { generateOcsUrl, generateUrl } from '@nextcloud/router'
-	import * as XLSX from 'xlsx'
 
 	interface Course {
 		activity: string
@@ -79,7 +78,28 @@
 	function isMyCourse(staffName: string, fullName: string): boolean {
 		if(!staffName || !fullName) return false
 
-		const normStaff = normalizeText(staffName)
+		let cleanStaff = staffName.toLowerCase().trim()
+		const titles = ['prof', 'conf', 'acad', 'drd', 's.l', 's.i', 'ș.l', 'ș.i', 'c.d', 's l', 's i', 'ș l', 'ș i', 'sl', 'si', 'as', 'dr', 'cd']
+		
+		let changed = true
+		while(changed) {
+			changed = false
+			for (const t of titles) {
+				if (cleanStaff.startsWith(t)) {
+					const nextChar = cleanStaff[t.length]
+					if (!nextChar || nextChar === ' ' || nextChar === '.') {
+						cleanStaff = cleanStaff.substring(t.length).trim()
+						while (cleanStaff.startsWith('.')) {
+							cleanStaff = cleanStaff.substring(1).trim()
+						}
+						changed = true
+						break
+					}
+				}
+			}
+		}
+
+		const normStaff = normalizeText(cleanStaff)
 		const normUser = normalizeText(fullName)
 
 		const staffParts = normStaff.replace(/\./g, ' ').split(/\s+/).filter(p => p.length > 0)
@@ -120,6 +140,7 @@
 					'Content-Type': 'multipart/form-data'
 				}
 			})
+
 			console.log("User:", response.data.user)
 			if(response.data.user) {
 				currentUser.value = response.data.user
@@ -136,30 +157,6 @@
 			uploadStatus.value = "Error occurred while uploading."
 			console.error(error)
 		}
-	}
-
-	function exportToExcel() {
-		const dataToExport = filteredCoursesList.value.map(course => ({
-			'Course Name': course.activity,
-			'Staff': course.staff,
-			'Location': course.location || '',
-			'Type': course.type || ''
-		}))
-
-		if(dataToExport.length === 0) {
-			uploadStatus.value = "No courses to export!"
-			return
-		}
-
-		// create a worksheet starting from the data as json
-		const worksheet = XLSX.utils.json_to_sheet(dataToExport)
-		// create a workbook
-		const workbook = XLSX.utils.book_new()
-		// append the worksheet to the workbook
-		XLSX.utils.book_append_sheet(workbook, worksheet, 'Courses')
-		// generate file and initiate download
-		XLSX.writeFile(workbook, `courses_${currentUser.value}.xlsx`)
-		uploadStatus.value = "Courses exported to Excel successfully!"
 	}
 
 </script>
@@ -193,8 +190,6 @@
 							<input type="checkbox" v-model="showOnlyMyCourses" />
 							<span>Show only my courses ({{ currentUser }})</span>
 						</label>
-
-						<button type="button" @click="exportToExcel" class="button success">Export file</button>
 					</div>
 
 					<!-- scrollable table container-->
@@ -211,7 +206,7 @@
 								<!-- iterate over courses-->
 								<tr v-for="(course, index) in filteredCoursesList" :key="index">
 									<!-- if this row is being edited, show input fields-->
-									<template v-if="editingIndex === index">
+									<template v-if="editingIndex === getOriginalIndex(index)">
 										<td><input type="text" v-model="editForm.activity"/></td>
 										<td><input type="text" v-model="editForm.staff"/></td>
 										<td :class="$style.actionCells">
