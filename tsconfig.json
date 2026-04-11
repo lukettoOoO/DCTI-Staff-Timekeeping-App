@@ -1,6 +1,6 @@
 {
 	"extends": "@vue/tsconfig",
-	"include": ["./src/**/*.ts", "./src/**/*.vue"],
+	"include": ["./src/**/*.ts", "./src/**/*.d.ts", "./src/**/*.vue"],
 	"compilerOptions": {
 		"erasableSyntaxOnly": true,
 		"outDir": "js",
