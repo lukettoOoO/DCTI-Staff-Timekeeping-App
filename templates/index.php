@@ -1,12 +1,7 @@
 <?php
-
-declare(strict_types=1);
-
-use OCP\Util;
-
-Util::addScript(OCA\DCTIStaffTimekeepingApp\AppInfo\Application::APP_ID, OCA\DCTIStaffTimekeepingApp\AppInfo\Application::APP_ID . '-main');
-Util::addStyle(OCA\DCTIStaffTimekeepingApp\AppInfo\Application::APP_ID, OCA\DCTIStaffTimekeepingApp\AppInfo\Application::APP_ID . '-main');
-
+$appId = OCA\DCTIStaffTimekeepingApp\AppInfo\Application::APP_ID;
+\OCP\Util::addScript($appId, $appId . '-main'); // load JavaScript/Typescript files
+\OCP\Util::addStyle($appId, $appId . '-main'); // load CSS files
 ?>
-
+<div id="dctistafftimekeepingapp"></div>
 <div id="dctistafftimekeepingapp"></div>

@@ -2,7 +2,7 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>dctistafftimekeepingapp</id>
-	<name>D C T I Staff Timekeeping App</name>
+	<name>DCTI Staff Timekeeping App</name>
 	<summary>Nextcloud plugin for DCTI staff timekeeping application, fully integrated using Nextcloud APIs.</summary>
 	<description>The project aims at developing a Nextcloud plugin for implementing the timekeeping application for the staff of the Department of Computer and Information Technology. The application is fully integrated into the Nextcloud platform according to the Nextcloud documentation and using Nextcloud dedicated APIs.</description>
 	<version>1.0.0</version>
@@ -20,7 +20,7 @@
 	<navigations>
 		<navigation>
 			<id>dctistafftimekeepingapp</id>
-			<name>D C T I Staff Timekeeping App</name>
+			<name>DCTI Staff Timekeeping App</name>
 			<route>dctistafftimekeepingapp.page.index</route>
 			<icon>app.svg</icon>
 			<type>link</type>

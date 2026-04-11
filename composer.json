@@ -5,8 +5,7 @@
 	"authors": [
 		{
 			"name": "Luca-Adrian Mihut",
-			"email": "luca.mihut@student.upt.ro",
-			"homepage": ""
+			"email": "luca.mihut@student.upt.ro"
 		}
 	],
 	"autoload": {
@@ -30,8 +29,9 @@
 		"rector": "rector && composer cs:fix"
 	},
 	"require": {
+		"php": "^8.1",
 		"bamarni/composer-bin-plugin": "^1.8",
-		"php": "^8.1"
+		"phpoffice/phpspreadsheet": "*"
 	},
 	"require-dev": {
 		"nextcloud/ocp": "dev-stable31",
