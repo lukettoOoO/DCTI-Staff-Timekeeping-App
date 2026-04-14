@@ -47,7 +47,7 @@
 	const emit = defineEmits(['goToView']) // emit an event to navigate to the next step (TimetableView)
 
 	function navigateToNextStep() {
-		emit('goToView', coursesList.value) // pass the courses data to the next component
+		emit('goToView', { courses: coursesList.value, user: currentUser.value }) // pass the courses data and current logged in user to the next component
 	}
 
 	function calculateDuration(start?: string, end?: string): number {
