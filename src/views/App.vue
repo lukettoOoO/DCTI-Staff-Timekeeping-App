@@ -10,6 +10,15 @@ import TimetableView from './TimetableView.vue'
 
 const activeTab = ref('data')
 
+const extractedCourses = ref([]) // store the extracted courses data to pass to the view component
+
+function handleGoToView(coursesData) {
+    if(coursesData) {
+        extractedCourses.value = coursesData
+    }
+    activeTab.value = 'view'
+}
+
 </script>
 
 <template>
@@ -42,9 +51,9 @@ const activeTab = ref('data')
          <NcAppContent>
             <TimetableData 
                 v-if="activeTab === 'data'"
-                @goToView="activeTab = 'view'"
+                @goToView="handleGoToView"
             />
-            <TimetableView v-if="activeTab === 'view'"/>
+            <TimetableView v-if="activeTab === 'view'" :courses="extractedCourses"/>
          </NcAppContent>
     </NcContent>
 </template>
