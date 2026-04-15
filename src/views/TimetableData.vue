@@ -275,11 +275,16 @@
 			<p>{{ uploadStatus }}</p>
 		</div>
 
+		<!-- navigate to next step button -->
+		<div v-if="coursesList.length > 0" style="display: flex; justify-content: flex-end; margin-top: 16px;">
+			<button type="button" @click="navigateToNextStep" class="button primary">Next: Timetable View &rarr;</button>
+		</div>
+
 		<!-- output th interactive list only if we have courses to show-->
 		<div v-if="coursesList.length > 0" :class="$style.coursesContainer">
 
 			<div :class="$style.tableHeader">
-				<h3>Courses</h3>
+				<h3>Edit extracted courses:</h3>
 				
 				<div :class="$style.headerActions">
 					<!-- search bar -->
@@ -403,10 +408,6 @@
 					</tbody>
 				</table>
 			</div>
-			<!-- navigate to next step button -->
-			 <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
-				<button type="button" @click="navigateToNextStep" class="button primary">Next: Timetable View &rarr;</button>
-			 </div>
 		</div> 
 	</div>
 </template>
