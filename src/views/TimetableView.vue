@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
+import axios from '@nextcloud/axios'
+import { generateUrl } from '@nextcloud/router'
 
 
 	interface Course {
+        id?: number | string
 		activity: string
 		staff: string
 		location: string
@@ -30,6 +33,19 @@ const timeSlots = [
     '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
     '20:00', '21:00'
 ]
+
+async function fetchCoursesFromDB() {
+    if(!props.user) return
+
+    try {
+        const response = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
+        if(response.data && response.data.activities) {
+            localCourses.value = response.data.activities
+        }
+    } catch(e) {
+        console.error('Error fetching activities from database:', e)
+    }
+}
 
 function normalizeText(text: string) {
     return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
@@ -104,12 +120,6 @@ const allMyActivities = computed(() => {
     return [...myCourses.value, ...manualActivities.value] 
 })
 
-// function that looks up an activity at a given day and time slot
-function getCourseAtSlot(day: string, time: string) {
-    // returns first course found that matches the parameters
-    return allMyActivities.value.find((course: Course) => course.day === day && course.start_time === time)
-}
-
 const availableHours = [
     '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
     '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
@@ -117,6 +127,7 @@ const availableHours = [
 ]
 
 const showAddModal = ref(false)
+const editingCourse = ref<Course | null>(null) // keeping track of the course being edited
 const newActivity = ref<Partial<Course>>({
     activity: '',
     type: 'Alte activități',
@@ -145,8 +156,9 @@ function updateModalDuration() {
 }
 
 function openAddModal(day: string, time: string) {
-    if(getCourseAtSlot(day, time)) {
-        alert("There is already an activity at this time slot. Please choose another one.")
+    const existingCourse = getCourseAtSlot(day, time)
+    if(existingCourse) {
+        openEditModal(existingCourse)
         return
     }
 
@@ -166,13 +178,142 @@ function openAddModal(day: string, time: string) {
     showAddModal.value = true
 }
 
-function saveManualActivity() {
+// when clicking on an existing activity, open the modal with the details of that activity for editing
+function openEditModal(course: Course) {
+    editingCourse.value = course
+    newActivity.value = { ...course }
+    showAddModal.value = true
+}
+
+async function saveManualActivity() {
     if(newActivity.value.activity && newActivity.value.type && newActivity.value.start_time && newActivity.value.end_time) {
-        manualActivities.value.push({ ...newActivity.value } as Course)
-        showAddModal.value = false
+        
+        const existing = getCourseAtSlot(newActivity.value.day!, newActivity.value.start_time!)
+        if(existing && existing !== editingCourse.value) {
+            alert('There is already an activity at this time slot.')
+            return
+        }
+
+        try {
+            // send array to db
+            const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), newActivity.value)
+            
+            if (response.data && response.data.success) {
+                // if id is not returned from the backend, it means an existing activity is being edited, so there is no need to add it to the list again, just update the existing one
+                if (!editingCourse.value) {
+                    newActivity.value.id = response.data.activity_id
+                    localCourses.value.push({ ...newActivity.value } as Course)
+                } else {
+                    const index = localCourses.value.findIndex(c => c === editingCourse.value)
+                    if(index !== -1) {
+                        localCourses.value[index] = { ...newActivity.value } as Course
+                    }
+                }
+            }
+
+            showAddModal.value = false
+            editingCourse.value = null
+        } catch (error) {
+            alert("Could not save the activity in Database!")
+            console.error(error)
+        }
+
     } else {
-        alert("Please fill in Activity Name, Type, and Duration!")
+        alert('Please fill in Activity Name, Type, and Duration!')
     }
+}
+
+async function deleteCourse(courseToDelete: Course, event: Event) {
+    event.stopPropagation()
+
+    if(confirm(`Are you sure you want to delete the activity "${courseToDelete.activity}"?`)) {
+        try {
+            if(courseToDelete.id !== undefined && courseToDelete.id !== null) {
+                // if course is from the db, delete also from backend
+                await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
+            }
+
+            const index = localCourses.value.findIndex(c => c === courseToDelete)
+            if(index !== -1) {
+                localCourses.value.splice(index, 1)
+            }
+
+        } catch (error) {
+            console.error('Error deleting course:', error)
+            alert("Could not delete the activity from Database!")
+        }
+    }
+}
+
+// calendar courses
+const localCourses = ref<Course[]>([])
+
+async function initializeCourses() {
+    if (!props.user) {
+        localCourses.value = []
+        return
+    }
+    
+    // get what is already stored in the database for this user and set it as the initial courses to be displayed on the calendar
+    await fetchCoursesFromDB()
+
+    // if user came from step 1 with new courses from an excel file
+    // verify if those coursess aren't already in the list, and save them
+    if(props.courses && props.courses.length > 0) {
+        const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
+
+        for(const ec of myExcelCourses) {
+            const isDuplicate = localCourses.value.find(c => 
+                c.activity === ec.activity &&
+                c.type === ec.type &&
+                c.location === ec.location &&
+                c.day === ec.day &&
+                c.start_time === ec.start_time &&
+                c.end_time === ec.end_time
+            )
+            if(!isDuplicate) {
+                // save hidden in db
+                try {
+                    const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), ec)
+                    if(resp.data && resp.data.success) {
+                        ec.id = resp.data.activityId
+                        localCourses.value.push(ec)
+                }
+                } catch (error) {
+                    console.error('Error saving course:', error)
+                }
+            }
+        }
+    }
+}
+
+// when page is loaded, initialize the calendar with the courses of the logged in user
+onMounted(() => {
+    initializeCourses()
+})
+
+// if user changes (logs out and another logs in), courses are being updated
+watch(() => props.user, () => {
+    initializeCourses()
+})
+
+function getCourseAtSlot(day: string, time: string) {
+    return localCourses.value.find((course: Course) => course.day === day && course.start_time === time)
+}
+
+function openGenericAddModal() {
+    editingCourse.value = null
+    newActivity.value = {
+        activity: '',
+        type: 'Curs',
+        location: '',
+        day: 'Monday',
+        start_time: '08:00',
+        end_time: '09:00',
+        duration_hours: 1,
+        staff: props.user
+    }
+    showAddModal.value = true
 }
 
 </script>
@@ -180,10 +321,17 @@ function saveManualActivity() {
 <template>
     <div :class="$style.calendarContainer">
         <div :class="$style.header">
-            <h2>Timetable View</h2>
-            <p>User: <strong>{{ props.user }}</strong></p>
-            <p>Total received courses: {{ props.courses.length }}</p>
-            <p>Courses for this user: {{ myCourses.length }}</p>
+            <div>
+                <h2>Timetable View</h2>
+                <p>User: <strong>{{ props.user }}</strong></p>
+            </div>
+            
+            <div :class="$style.headerActions">
+                <button class="button primary" @click="openGenericAddModal" :class="$style.mainAddButton">
+                    &plus; Add Activity
+                </button>                
+                <p>Click on an activity to edit it.</p>
+            </div>
         </div>
 
         <div :class="$style.gridWrapper">
@@ -212,9 +360,11 @@ function saveManualActivity() {
                                 v-if="getCourseAtSlot(day, time)" 
                                 :class="$style.courseCard"
                                 :style="getCardStyle(getCourseAtSlot(day, time)!)"
+                                @click.stop="openEditModal(getCourseAtSlot(day, time)!)"
                              >
+                                <span :class="$style.deleteBtn" @click="deleteCourse(getCourseAtSlot(day, time)!, $event)">✖</span>
                                 <strong>{{ getCourseAtSlot(day, time)?.activity }}</strong>
-                                <span>{{ getCourseAtSlot(day, time)?.type?.toUpperCase() }}</span>
+                                <span>{{ getCourseAtSlot(day, time)?.type }}</span>
                                 <span style="font-size: 10px; color: #a1a1a1;">{{ getCourseAtSlot(day, time)?.location }}</span>
                              </div>
 
@@ -225,7 +375,7 @@ function saveManualActivity() {
         </div>
         <div v-if="showAddModal" :class="$style.modalOverlay">
             <div :class="$style.modalContent">
-                <h3>Add Activity</h3>
+                <h3>{{ editingCourse ? 'Edit Activity' : 'Add Activity' }}</h3>
                 
                 <div :class="$style.inputGroup">
                     <label>Activity Name:</label>
@@ -290,6 +440,20 @@ function saveManualActivity() {
 
 .header {
     margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.mainAddButton {
+    font-size: 14px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .gridWrapper {
@@ -308,7 +472,7 @@ function saveManualActivity() {
 }
 
 .calendarTable th, .calendarTable td {
-    border: 1px solid var(--color-border, #e5e5e5);
+    border: 1px solid var(--color-border-dark, #555);
 }
 
 .calendarTable th {
@@ -341,8 +505,14 @@ function saveManualActivity() {
     position: relative;
     background-color: #27272e;
     padding: 0;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease;
 }
 
+.calendarCell:hover {
+    box-shadow: inset 0 0 0 2px var(--color-primary, #0082c9); 
+    background-color: #2c2c35;
+}
 
 .courseCard {
     background-color: var(--color-primary-light, #0082c922);
@@ -357,6 +527,37 @@ function saveManualActivity() {
     overflow-y: auto; 
     overflow-x: hidden;
     word-break: break-word;
+    position: relative;
+    white-space: normal; 
+    overflow-wrap: break-word;
+}
+
+.deleteBtn {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: bold;
+    color: var(--color-error, #e9322d);
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    z-index: 20;
+}
+
+.courseCard:hover .deleteBtn {
+    display: flex; 
+}
+
+.deleteBtn:hover {
+    background: var(--color-error, #e9322d);
+    color: #fff;
 }
 
 .modalOverlay {
@@ -386,6 +587,8 @@ function saveManualActivity() {
 }
 
 .inputGroup input, .inputGroup select {
+    width: 100%;
+    box-sizing: border-box;
     padding: 8px;
     border-radius: 4px;
     border: 1px solid var(--color-border, #444);

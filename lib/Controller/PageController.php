@@ -22,6 +22,7 @@ use OCP\AppFramework\Services\IInitialState;
 use OCP\ITempManager;
 use OCP\AppFramework\Http\DataResponse;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
+use OCA\DCTIStaffTimekeepingApp\Service\ActivityService;
 
 // handles the main user interface and HTTP requests
 
@@ -33,6 +34,7 @@ class PageController extends Controller {
 	private IEventDispatcher $eventDispatcher;
 	private IInitialState $initialStateService;
 	private ITempManager $tempManager;
+	private ActivityService $activityService;
 
 	public function __construct(
 		string $appName, 
@@ -43,7 +45,8 @@ class PageController extends Controller {
 		TimetableDataService $timetableDataService,
 		IEventDispatcher $eventDispatcher,
 		IInitialState $initialStateService,
-		ITempManager $tempManager) {
+		ITempManager $tempManager,
+		ActivityService $activityService) {
 			parent::__construct($appName, $request);
 			$this->userSession = $userSession;
 			$this->userDataService = $userDataService;
@@ -52,7 +55,94 @@ class PageController extends Controller {
 			$this->eventDispatcher = $eventDispatcher;
 			$this->initialStateService = $initialStateService;
 			$this->tempManager = $tempManager;
+			$this->activityService = $activityService;
 	}
+
+	/**
+	 * get activities using GET request
+	 * @NoCSRFRequired
+	 * @NoAdminRequired
+	 */
+	#[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'GET', url: '/activities')]
+	public function getActivities(): DataResponse {
+		$user = $this->userSession->getUser();
+		if($user === null) {
+			return new DataResponse(['error' => 'User not logged in.'], 403);
+		}
+		$userId = $user->getUID();
+		$activities = $this->activityService->getActivitiesForUser($userId);
+		return new DataResponse(['activities' => $activities]);
+	}
+
+	/**
+	 * store or update activity from json body array
+	 * @NoCSRFRequired
+	 * @NoAdminRequired
+	 * @param string|null id - if present
+	 * @param string activity - name of the activity
+	 * @param string type - type of the activity
+	 * @param string|null location - location of the activity
+	 * @param string staff - staff involved in the activity
+	 * @param string day - day of the activity
+	 * @param string start_time - start time of the activity
+	 * @param string end_time - end time of the activity
+	 * @param float|int duration_hours - duration of the activity in hours
+	 */
+	#[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'POST', url: '/activities/save')]
+	public function saveActivity(?string $id, string $activity, string $type, ?string $location, string $staff, string $day, string $start_time, string $end_time, float|int $duration_hours): DataResponse {
+		$user = $this->userSession->getUser();
+		if($user === null) {
+			return new DataResponse(['error' => 'User not logged in.'], 403);
+		}
+		$userId = $user->getUID();
+		try {
+			$courseData = [
+				'id' => $id,
+				'activity_name' => $activity,
+				'type' => $type,
+				'location' => $location ?? '',
+				'staff' => $staff,
+				'day' => $day,
+				'start_time' => $start_time,
+				'end_time' => $end_time,
+				'duration_hours' => (float)$duration_hours
+			];
+			$savedActivity = $this->activityService->saveActivity($userId, $courseData);
+			return new DataResponse([
+				'success' => true,
+				'activity_id' => $savedActivity->getId()
+			]);
+	} catch (\Exception $e) {
+		return new DataResponse(['error' => 'Failed to save activity: ' . $e->getMessage()], 500);
+	}
+}
+
+	/**
+	 * deletion of a single activity by id
+	 * @NoCSRFRequired
+	 * @NoAdminRequired
+	 * @param int id - id of the activity to delete
+	 */
+	#[NoCSRFRequired]
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
+	public function deleteActivity(int $id): DataResponse {
+		$user = $this->userSession->getUser();
+		if($user === null) {
+			return new DataResponse(['error' => 'User not logged in.'], 403);
+		}
+		$userId = $user->getUID();
+		try {
+			$this->activityService->deleteActivity($id, $userId);
+				return new DataResponse(['success' => true]);
+			} catch (\Exception $e) {
+				return new DataResponse(['error' => 'Failed to delete activity: ' . $e->getMessage()], 500);
+			}
+		}
 
     #[NoCSRFRequired]
     #[NoAdminRequired]

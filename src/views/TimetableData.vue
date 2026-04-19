@@ -16,7 +16,7 @@
 		duration_hours: number
 	}
 
-	const availableTypes = ['c', 's', 'l', 'p']
+	const availableTypes = ['Curs', 'Seminar', 'Laborator', 'Proiect']
 	const availableDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 	const availableHours = [
 		'08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
@@ -34,7 +34,7 @@
 		activity: '', 
 		staff: '', 
 		location: '', 
-		type: 'c', 
+		type: 'Curs',
 		day: 'Monday', 
 		start_time: '08:00',
 		end_time: '10:00',
@@ -108,7 +108,7 @@
 	function addCourse() {
 		if (newCourse.value.activity && newCourse.value.staff) {
 			coursesList.value.push(newCourse.value as Course)
-			newCourse.value = { activity: '', staff: '', location: '', type: 'c', day: 'Monday', start_time: '08:00', end_time: '10:00', duration_hours: 2 }
+			newCourse.value = { activity: '', staff: '', location: '', type: 'Curs', day: 'Monday', start_time: '08:00', end_time: '10:00', duration_hours: 2 }
 		}
 	}
 
@@ -236,8 +236,22 @@
 					end = end.padStart(2, '0') + ':00'
 				}
 
+				const lowerType = (course.type || '').toLowerCase().trim()
+				let mappedType = 'Curs' // default type if no match found
+
+				if (lowerType === 'c' || lowerType.includes('curs')) {
+					mappedType = 'Curs'
+				} else if (lowerType === 's' || lowerType.includes('seminar') || lowerType.includes('sem')) {
+					mappedType = 'Seminar'
+				} else if (lowerType === 'l' || lowerType.includes('laborator') || lowerType.includes('lab')) {
+					mappedType = 'Laborator'
+				} else if (lowerType === 'p' || lowerType.includes('proiect') || lowerType.includes('pr')) {
+					mappedType = 'Proiect'
+				}
+
 				return {
 					...course,
+					type: mappedType,
 					start_time: start,
 					end_time: end,
 					duration_hours: calculateDuration(start, end)
@@ -382,7 +396,11 @@
 						<!-- add new course row-->
 						<tr>
 							<td><input type="text" v-model="newCourse.activity" placeholder="New course name..."/></td>
-							<td><input type="text" v-model="newCourse.type" placeholder="New course type..."/></td>
+							<td>
+								<select v-model="newCourse.type">
+									<option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
+								</select>
+							</td>
 							<td><input type="text" v-model="newCourse.staff" placeholder="New staff name..."/></td>
 							<td><input type="text" v-model="newCourse.location" placeholder="New location..."/></td>
 							<td>
