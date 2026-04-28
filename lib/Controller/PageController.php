@@ -93,56 +93,60 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/activities/save')]
-	public function saveActivity(?string $id, string $activity, string $type, ?string $location, string $staff, string $day, string $start_time, string $end_time, float|int $duration_hours): DataResponse {
-		$user = $this->userSession->getUser();
-		if($user === null) {
-			return new DataResponse(['error' => 'User not logged in.'], 403);
-		}
-		$userId = $user->getUID();
-		try {
-			$courseData = [
-				'id' => $id,
-				'activity_name' => $activity,
-				'type' => $type,
-				'location' => $location ?? '',
-				'staff' => $staff,
-				'day' => $day,
-				'start_time' => $start_time,
-				'end_time' => $end_time,
-				'duration_hours' => (float)$duration_hours
-			];
-			$savedActivity = $this->activityService->saveActivity($userId, $courseData);
-			return new DataResponse([
-				'success' => true,
-				'activity_id' => $savedActivity->getId()
-			]);
-	} catch (\Exception $e) {
-		return new DataResponse(['error' => 'Failed to save activity: ' . $e->getMessage()], 500);
-	}
-}
+    public function saveActivity(
+        int|string|null $id = null, 
+        string $activity = '', 
+        string $type = '', 
+        ?string $location = '', 
+        string $staff = '', 
+        string $day = '', 
+        string $start_time = '', 
+        string $end_time = '', 
+        float|int $duration_hours = 1
+    ): DataResponse {
+        $user = $this->userSession->getUser();
+        if($user === null) {
+            return new DataResponse(['error' => 'User not logged in.'], 403);
+        }
+        $userId = $user->getUID();
+        try {
+            $courseData = [
+                'id' => $id,
+                'activity_name' => $activity,
+                'type' => $type,
+                'location' => $location ?? '',
+                'staff' => $staff,
+                'day' => $day,
+                'start_time' => $start_time,
+                'end_time' => $end_time,
+                'duration_hours' => (float)$duration_hours
+            ];
+            $savedActivity = $this->activityService->saveActivity($userId, $courseData);
+            return new DataResponse([
+                'success' => true,
+                'activity_id' => $savedActivity->getId()
+            ]);
+        } catch (\Exception $e) {
+            return new DataResponse(['error' => 'Failed to save activity: ' . $e->getMessage()], 500);
+        }
+    }
 
-	/**
-	 * deletion of a single activity by id
-	 * @NoCSRFRequired
-	 * @NoAdminRequired
-	 * @param int id - id of the activity to delete
-	 */
-	#[NoCSRFRequired]
-	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
-	public function deleteActivity(int $id): DataResponse {
-		$user = $this->userSession->getUser();
-		if($user === null) {
-			return new DataResponse(['error' => 'User not logged in.'], 403);
-		}
-		$userId = $user->getUID();
-		try {
-			$this->activityService->deleteActivity($id, $userId);
-				return new DataResponse(['success' => true]);
-			} catch (\Exception $e) {
-				return new DataResponse(['error' => 'Failed to delete activity: ' . $e->getMessage()], 500);
-			}
-		}
+    #[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
+    public function deleteActivity(int|string $id): DataResponse {
+        $user = $this->userSession->getUser();
+        if($user === null) {
+            return new DataResponse(['error' => 'User not logged in.'], 403);
+        }
+        $userId = $user->getUID();
+        try {
+            $this->activityService->deleteActivity((int)$id, $userId);
+            return new DataResponse(['success' => true]);
+        } catch (\Exception $e) {
+            return new DataResponse(['error' => 'Failed to delete activity: ' . $e->getMessage()], 500);
+        }
+    }
 
     #[NoCSRFRequired]
     #[NoAdminRequired]

@@ -3,6 +3,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 
+const emit = defineEmits(['coursesImported'])
 
 	interface Course {
         id?: number | string
@@ -45,6 +46,12 @@ async function fetchCoursesFromDB() {
     } catch(e) {
         console.error('Error fetching activities from database:', e)
     }
+}
+
+function formatHour(timeString?: string) {
+    if(!timeString) 
+        return '';
+    return timeString.split(':')[0];
 }
 
 function normalizeText(text: string) {
@@ -91,9 +98,30 @@ function isMyCourse(staffName: string, fullName: string): boolean {
     return normUser.includes(normStaff) || normStaff.includes(normUser)
 }
 
+const activityColors: Record<string, { bg: string, border: string }> = {
+    'Curs': { bg: '#0082c922', border: '#0082c9' },
+    'Seminar': { bg: '#46ba6122', border: '#46ba61' },
+    'Laborator': { bg: '#e2863b22', border: '#e2863b' },
+    'Proiect': { bg: '#9b59b622', border: '#9b59b6' },
+    'cap. A II': { bg: '#f1c40f22', border: '#f1c40f' },
+    'cap. B': { bg: '#1abc9c22', border: '#1abc9c' },
+    'cap. C': { bg: '#e91e6322', border: '#e91e63' },
+    'Deplasare internă': { bg: '#7f8c8d22', border: '#7f8c8d' },
+    'Deplasare externă': { bg: '#34495e22', border: '#34495e' },
+    'Nu se aplică': { bg: '#55555522', border: '#555555' },
+    'Concediu de odihnă': { bg: '#8bc34a22', border: '#8bc34a' },
+    'Concediu medical': { bg: '#e9322d22', border: '#e9322d' },
+    'Concediu fără salariu': { bg: '#9e9e9e22', border: '#9e9e9e' },
+    'Concediu creștere copil': { bg: '#00bcd422', border: '#00bcd4' },
+    'Concediu de maternitate': { bg: '#ff980022', border: '#ff9800' },
+    'Absențe nemotivate': { bg: '#b71c1c22', border: '#b71c1c' }
+}
+
 // function to calculate the height of an activity card based on its duration in hours
 function getCardStyle(course: Course) {
     const duration = course.duration_hours || 1 // default to 1 hour if duration is not provided
+
+    const colors = activityColors[course.type] || { bg: '#55555522', border: '#555555' }
 
     return {
         position: 'absolute' as const,
@@ -104,6 +132,8 @@ function getCardStyle(course: Course) {
         height: `calc(${duration * 100}% + ${duration - 1}px)`,
         zIndex: 10,
         boxSizing: 'border-box' as const,
+        backgroundColor: colors.bg,
+        borderLeft: `4px solid ${colors.border}`,
     }
 }
 
@@ -152,7 +182,15 @@ function calculateDuration(start?: string, end?: string): number {
 }
 
 function updateModalDuration() {
-    newActivity.value.duration_hours = calculateDuration(newActivity.value.start_time, newActivity.value.end_time)
+    let startH = parseInt(newActivity.value.start_time?.split(':')[0] ?? '0', 10)
+    let endH = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
+    
+    if (startH >= endH) {
+        endH = startH + 1
+        newActivity.value.end_time = endH.toString().padStart(2, '0') + ':00'
+    }
+    
+    newActivity.value.duration_hours = endH - startH
 }
 
 function openAddModal(day: string, time: string) {
@@ -162,7 +200,7 @@ function openAddModal(day: string, time: string) {
         return
     }
 
-    const startHourNum = parseInt(time.split(':')[0] || '0', 10)
+    const startHourNum = parseInt(time.split(':')[0] ?? '0', 10)
     const endHourStr = (startHourNum + 1).toString().padStart(2, '0') + ':00'
 
     newActivity.value = {
@@ -185,21 +223,40 @@ function openEditModal(course: Course) {
     showAddModal.value = true
 }
 
+function checkOverlap(day: string, startHour: number, endHour: number, excludeCourse: Course | null = null): boolean {
+    const coursesOnDay = localCourses.value.filter(c => c.day === day && c !== excludeCourse)
+    
+    for (const c of coursesOnDay) {
+        const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+        const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+        
+        if (startHour < cEnd && endHour > cStart) {
+            return true
+        }
+    }
+    return false
+}
+
 async function saveManualActivity() {
     if(newActivity.value.activity && newActivity.value.type && newActivity.value.start_time && newActivity.value.end_time) {
         
-        const existing = getCourseAtSlot(newActivity.value.day!, newActivity.value.start_time!)
-        if(existing && existing !== editingCourse.value) {
-            alert('There is already an activity at this time slot.')
+        const startHour = parseInt(newActivity.value.start_time.split(':')[0] ?? '0', 10)
+        const endHour = parseInt(newActivity.value.end_time.split(':')[0] ?? '0', 10)
+
+        if (startHour >= endHour) {
+            alert('The end time must be after the start time.')
+            return
+        }
+
+        if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
+            alert('This activity overlaps with an existing one on the selected day.')
             return
         }
 
         try {
-            // send array to db
             const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), newActivity.value)
             
             if (response.data && response.data.success) {
-                // if id is not returned from the backend, it means an existing activity is being edited, so there is no need to add it to the list again, just update the existing one
                 if (!editingCourse.value) {
                     newActivity.value.id = response.data.activity_id
                     localCourses.value.push({ ...newActivity.value } as Course)
@@ -219,7 +276,7 @@ async function saveManualActivity() {
         }
 
     } else {
-        alert('Please fill in Activity Name, Type, and Duration!')
+        alert('Please fill in Activity Name, Type, and Time!')
     }
 }
 
@@ -254,13 +311,12 @@ async function initializeCourses() {
         return
     }
     
-    // get what is already stored in the database for this user and set it as the initial courses to be displayed on the calendar
     await fetchCoursesFromDB()
 
-    // if user came from step 1 with new courses from an excel file
-    // verify if those coursess aren't already in the list, and save them
     if(props.courses && props.courses.length > 0) {
         const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
+        
+        let skippedCount = 0
 
         for(const ec of myExcelCourses) {
             const isDuplicate = localCourses.value.find(c => 
@@ -271,19 +327,34 @@ async function initializeCourses() {
                 c.start_time === ec.start_time &&
                 c.end_time === ec.end_time
             )
+
             if(!isDuplicate) {
-                // save hidden in db
+                const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
+                const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
+
+                if (checkOverlap(ec.day, startHour, endHour)) {
+                    skippedCount++
+                    console.warn(`Sărit peste cursul din Excel (suprapunere): ${ec.activity} - ${ec.day} ${ec.start_time}`)
+                    continue
+                }
+
                 try {
                     const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), ec)
                     if(resp.data && resp.data.success) {
-                        ec.id = resp.data.activityId
+                        ec.id = resp.data.activity_id
                         localCourses.value.push(ec)
-                }
+                    }
                 } catch (error) {
                     console.error('Error saving course:', error)
                 }
             }
         }
+
+        if (skippedCount > 0) {
+            alert(`${skippedCount} activity/activities from the Excel file were skipped because they overlap with existing activities in your timetable.`)
+        }
+
+        emit('coursesImported')
     }
 }
 
@@ -316,6 +387,142 @@ function openGenericAddModal() {
     showAddModal.value = true
 }
 
+// activity card drag and drop logic
+const draggedCourse = ref<Course | null>(null)
+
+function onDragStart(event: DragEvent, course: Course) {
+    draggedCourse.value = course
+    if(event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move'
+    }
+}
+
+async function onDrop(event: DragEvent, newDay: string, newTime: string) {
+    if(!draggedCourse.value) return
+
+    const course = draggedCourse.value;
+    const startHourNum = parseInt(newTime.split(':')[0] || '0', 10)
+    const duration = course.duration_hours || 1
+    const endHourNum = startHourNum + duration
+
+    if (checkOverlap(newDay, startHourNum, endHourNum, course)) {
+        alert('Cannot move here. The activity overlaps with an existing one.')
+        draggedCourse.value = null
+        return
+    }
+
+    // update activity
+    course.day = newDay
+    course.start_time = newTime
+    course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
+
+    // update database
+    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
+
+    draggedCourse.value = null;
+}
+
+// activity card resize logic
+const isResizing = ref(false)
+const resizingCourse = ref<Course | null>(null)
+const startY = ref(0)
+const initialDuration = ref(0)
+const resizeDirection = ref<'top' | 'bottom'>('bottom')
+const initialStartTimeHour = ref(0)
+const wasResized = ref(false)
+const hoveredCell = ref<string | null>(null)
+
+function handleCourseClick(course: Course) {
+    if (wasResized.value) {
+        wasResized.value = false
+        return
+    }
+    openEditModal(course)
+}
+
+function initResize(course: Course, event: MouseEvent, direction: 'top' | 'bottom' = 'bottom') {
+    isResizing.value = true
+    resizingCourse.value = course
+    startY.value = event.clientY
+    initialDuration.value = course.duration_hours || 1
+    resizeDirection.value = direction
+    initialStartTimeHour.value = parseInt(course.start_time.split(':')[0] || '0', 10)
+
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+}
+
+function onMouseMove(event: MouseEvent) {
+    if(!isResizing.value || !resizingCourse.value) return
+
+    wasResized.value = true
+
+    const deltaY = event.clientY - startY.value
+    const hoursAdded = Math.round(deltaY / 81)
+
+    if (resizeDirection.value === 'bottom') {
+        let newDuration = initialDuration.value + hoursAdded
+        if(newDuration < 1) newDuration = 1 
+        
+        const startH = initialStartTimeHour.value
+        const endH = startH + newDuration
+
+        if (!checkOverlap(resizingCourse.value.day, startH, endH, resizingCourse.value)) {
+            resizingCourse.value.duration_hours = newDuration
+        }
+
+    } else {
+        let newDuration = initialDuration.value - hoursAdded
+        let newStartHour = initialStartTimeHour.value + hoursAdded
+        
+        if (newDuration < 1) {
+            newDuration = 1
+            newStartHour = initialStartTimeHour.value + initialDuration.value - 1
+        }
+        if (newStartHour < 8) {
+            newStartHour = 8
+            newDuration = initialDuration.value + (initialStartTimeHour.value - 8)
+        }
+        
+        const endH = newStartHour + newDuration
+        
+        if (!checkOverlap(resizingCourse.value.day, newStartHour, endH, resizingCourse.value)) {
+            resizingCourse.value.duration_hours = newDuration
+            resizingCourse.value.start_time = newStartHour.toString().padStart(2, '0') + ':00'
+        }
+    }
+}
+
+async function onMouseUp(event: MouseEvent) {
+    if(!resizingCourse.value)
+        return
+
+    const course = resizingCourse.value
+    isResizing.value = false
+
+    window.removeEventListener('mousemove', onMouseMove)
+    window.removeEventListener('mouseup', onMouseUp)
+
+    // set new end time
+    const startHourNum = parseInt(course.start_time.split(':')[0] || '0', 10)
+    const endHourNum = startHourNum + (course.duration_hours || 1)
+    course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
+
+    // save to database
+    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
+    
+    resizingCourse.value = null
+    
+    // setting a small timeout so the click event that triggers immediately after mouseup can detect that we just finished resizing and prevent the modal from opening
+    setTimeout(() => {
+        wasResized.value = false
+    }, 50)
+}
+
+function handleDragEnd() {
+    draggedCourse.value = null;
+    hoveredCell.value = null;
+}
 </script>
 
 <template>
@@ -351,8 +558,13 @@ function openGenericAddModal() {
                          <td 
                             v-for="day in daysOfWeek" 
                             :key="day" 
-                            :class="$style.calendarCell"
+                            :class="[$style.calendarCell, hoveredCell === day + time ? $style.calendarCellHovered : '']"
                             @click="openAddModal(day, time)"
+                            @mouseenter="hoveredCell = day + time"
+                            @mouseleave="hoveredCell = null"
+                            @dragenter.prevent="hoveredCell = day + time"
+                            @dragover.prevent
+                            @drop="onDrop($event, day, time); hoveredCell = null"
                          >
                             
                             <!-- if there is an activity at this time slot, display it -->
@@ -360,12 +572,27 @@ function openGenericAddModal() {
                                 v-if="getCourseAtSlot(day, time)" 
                                 :class="$style.courseCard"
                                 :style="getCardStyle(getCourseAtSlot(day, time)!)"
-                                @click.stop="openEditModal(getCourseAtSlot(day, time)!)"
+                                draggable="true"
+                                @dragstart="onDragStart($event, getCourseAtSlot(day, time)!); hoveredCell = null"
+                                @dragend="handleDragEnd"
+                                @click.stop="handleCourseClick(getCourseAtSlot(day, time)!)"
                              >
+                                <div
+                                    :class="$style.resizeHandleTop"
+                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day, time)!, $event, 'top')"
+                                ></div>
                                 <span :class="$style.deleteBtn" @click="deleteCourse(getCourseAtSlot(day, time)!, $event)">✖</span>
                                 <strong>{{ getCourseAtSlot(day, time)?.activity }}</strong>
+                                <span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
+                                    ⏲ {{ formatHour(getCourseAtSlot(day, time)?.start_time) }} - {{ formatHour(getCourseAtSlot(day, time)?.end_time) }}
+                                </span>
                                 <span>{{ getCourseAtSlot(day, time)?.type }}</span>
                                 <span style="font-size: 10px; color: #a1a1a1;">{{ getCourseAtSlot(day, time)?.location }}</span>
+
+                                <div
+                                    :class="$style.resizeHandle"
+                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day, time)!, $event, 'bottom')"
+                                ></div>
                              </div>
 
                          </td>
@@ -428,6 +655,7 @@ function openGenericAddModal() {
                 </div>
             </div>
         </div>
+        <p>Drag and drop activities to move them at different time slots. You can resize activities by dragging their upper or lower borders up or down.</p>
     </div>
 </template>
 
@@ -509,14 +737,14 @@ function openGenericAddModal() {
     transition: box-shadow 0.2s ease;
 }
 
-.calendarCell:hover {
+.calendarCellHovered {
     box-shadow: inset 0 0 0 2px var(--color-primary, #0082c9); 
     background-color: #2c2c35;
 }
 
 .courseCard {
-    background-color: var(--color-primary-light, #0082c922);
-    border-left: 4px solid var(--color-primary, #0082c9);
+    /*background-color: var(--color-primary-light, #0082c922);*/
+    /*border-left: 4px solid var(--color-primary, #0082c9);*/
     border-radius: 4px;
     font-size: 12px;
     flex-direction: column;
@@ -601,5 +829,37 @@ function openGenericAddModal() {
     gap: 12px;
     margin-top: 24px;
     justify-content: flex-end;
+}
+
+.resizeHandle {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 8px;
+    cursor: ns-resize;
+    background-color: transparent;
+    border-radius: 0 0 4px 4px;
+    z-index: 30;
+}
+
+.resizeHandle:hover {
+    background-color: var(--color-primary, #0082c9);
+}
+
+.resizeHandleTop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 8px;
+    cursor: ns-resize;
+    background-color: transparent;
+    border-radius: 4px 4px 0 0;
+    z-index: 30;
+}
+
+.resizeHandleTop:hover {
+    background-color: var(--color-primary, #0082c9);
 }
 </style>
