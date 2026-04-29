@@ -3,19 +3,69 @@ import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
-import { ref } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 
 import TimetableData from './TimetableData.vue'
 import TimetableView from './TimetableView.vue'
 
 const activeTab = ref('data')
+const isSidebarHidden = ref(false)
 
+watch(activeTab, (newTab) => {
+    localStorage.setItem('dcti_active_tab', newTab)
+})
+
+const extractedCourses = ref([]) 
+const loggedInUser = ref('')
+
+onMounted(() => {
+    const savedTab = localStorage.getItem('dcti_active_tab')
+    if (savedTab) {
+        activeTab.value = savedTab
+    }
+
+    if (window.OC && window.OC.getCurrentUser) {
+        const currentUser = window.OC.getCurrentUser()
+        if (currentUser && currentUser.displayName) {
+            loggedInUser.value = currentUser.displayName
+        }
+    }
+})
+
+function hideSidebar() {
+    document.body.classList.add('dcti-hide-sidebar');
+    isSidebarHidden.value = true;
+}
+
+function openSidebar() {
+    document.body.classList.remove('dcti-hide-sidebar');
+    isSidebarHidden.value = false;
+}
+
+function toggleSidebar() {
+    if (isSidebarHidden.value) {
+        openSidebar();
+    } else {
+        hideSidebar();
+    }
+}
+
+function handleGoToView(dataPayload) {
+    if (dataPayload && dataPayload.courses) {
+        extractedCourses.value = dataPayload.courses
+    }
+    if (dataPayload && dataPayload.user) {
+        loggedInUser.value = dataPayload.user
+    }
+    activeTab.value = 'view'
+    
+    openSidebar()
+}
 </script>
 
 <template>
     <NcContent app-name="dctistafftimekeepingapp">
-        <!-- Nextcloud interface sidebar-->
-        <NcAppNavigation>
+        <NcAppNavigation v-show="!isSidebarHidden">
             <NcAppNavigationItem
                 id="nav-data"
                 name="Timetable file upload"
@@ -23,7 +73,7 @@ const activeTab = ref('data')
                 @click="activeTab = 'data'"
             >
                 <template #icon>
-                    <span class="icon-file"></span>
+                    <span class="icon-upload"></span>
                 </template>
             </NcAppNavigationItem>
             <NcAppNavigationItem
@@ -38,13 +88,59 @@ const activeTab = ref('data')
             </NcAppNavigationItem>
         </NcAppNavigation>
 
-        <!-- show selected component-->
          <NcAppContent>
+            <button v-if="isSidebarHidden" class="custom-toggle-btn" @click="toggleSidebar" title="Show Sidebar">
+                ☰ Menu
+            </button>
+
             <TimetableData 
                 v-if="activeTab === 'data'"
-                @goToView="activeTab = 'view'"
+                @goToView="handleGoToView"
+                @fileUploaded="hideSidebar" 
             />
-            <TimetableView v-if="activeTab === 'view'"/>
+            
+            <TimetableView 
+                v-if="activeTab === 'view'" 
+                :courses="extractedCourses"
+                :user="loggedInUser"
+                @coursesImported="extractedCourses = []"
+            />
          </NcAppContent>
     </NcContent>
 </template>
+
+<<style>
+body.dcti-hide-sidebar .app-navigation {
+    display: none !important;
+    width: 0 !important;
+}
+
+body.dcti-hide-sidebar .app-content {
+    margin-left: 0 !important;
+    width: 100% !important;
+    transition: margin-left 0.3s ease;
+}
+
+.custom-toggle-btn {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 1000;
+    background-color: var(--color-primary, #0082c9);
+    color: white;
+    padding: 8px 14px;
+    border-radius: var(--border-radius-pill, 20px);
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    border: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.2s;
+}
+
+.custom-toggle-btn:hover {
+    background-color: var(--color-primary-dark, #006096);
+}
+</style>
