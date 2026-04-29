@@ -7,6 +7,7 @@ import { ref, onMounted, watch } from 'vue'
 
 import TimetableData from './TimetableData.vue'
 import TimetableView from './TimetableView.vue'
+import DocumentDownload from './DocumentDownload.vue'
 
 const activeTab = ref('data')
 const isSidebarHidden = ref(false)
@@ -61,6 +62,12 @@ function handleGoToView(dataPayload) {
     
     openSidebar()
 }
+
+function handleGoToDownload() {
+    activeTab.value = 'download'
+    openSidebar()
+}
+
 </script>
 
 <template>
@@ -86,11 +93,21 @@ function handleGoToView(dataPayload) {
                     <span class="icon-calendar-dark"></span>
                 </template>
             </NcAppNavigationItem>
+            <NcAppNavigationItem
+                id="nav-download"
+                name="Document download"
+                :active="activeTab === 'download'"
+                @click="activeTab = 'download'"
+            >
+                <template #icon>
+                    <span class="icon-download"></span>
+                </template>
+            </NcAppNavigationItem>
         </NcAppNavigation>
 
          <NcAppContent>
             <button v-if="isSidebarHidden" class="custom-toggle-btn" @click="toggleSidebar" title="Show Sidebar">
-                ☰ Menu
+                ☰
             </button>
 
             <TimetableData 
@@ -104,6 +121,11 @@ function handleGoToView(dataPayload) {
                 :courses="extractedCourses"
                 :user="loggedInUser"
                 @coursesImported="extractedCourses = []"
+                @goToDownload="handleGoToDownload"
+            />
+            <DocumentDownload 
+                v-if="activeTab === 'download'"
+                :user="loggedInUser"
             />
          </NcAppContent>
     </NcContent>
@@ -126,7 +148,7 @@ body.dcti-hide-sidebar .app-content {
     top: 16px;
     left: 16px;
     z-index: 1000;
-    background-color: var(--color-primary, #0082c9);
+    background-color: var(--color-primary, #0f1010);
     color: white;
     padding: 8px 14px;
     border-radius: var(--border-radius-pill, 20px);

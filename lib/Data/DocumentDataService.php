@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\DCTIStaffTimekeepingApp\Data;
+
+use OCP\ITempManager;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+
+class DocumentDataService {
+    private ITempManager $tempManager;
+    
+    public function __construct(ITempManager $tempManager) {
+        $this->tempManager = $tempManager;
+    }
+
+    /**
+     * generate annex template
+     */
+    public function generateAnnexTemplate(array $observations = [], string $userName = '') {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('TCMDD-sapt-1');
+        $sheet->getRowDimension(4)->setRowHeight(40);
+        $sheet->getRowDimension(7)->setRowHeight(30);
+        $sheet->getRowDimension(8)->setRowHeight(25);
+
+        $spreadsheet->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
+
+        // set column widths
+        $sheet->getColumnDimension('A')->setWidth(18);
+        $sheet->getColumnDimension('B')->setWidth(18);
+        $sheet->getColumnDimension('C')->setWidth(12);
+        foreach (range('D', 'J') as $col) {
+            $sheet->getColumnDimension($col)->setWidth(11);
+        }
+        $sheet->getColumnDimension('K')->setWidth(18);
+        $sheet->getColumnDimension('L')->setWidth(16);
+        $sheet->getColumnDimension('M')->setWidth(26);
+        $sheet->getColumnDimension('N')->setWidth(10);
+
+        // header
+        $sheet->setCellValue('A1', 'Universitatea Politehnica Timișoara');
+        $sheet->setCellValue('A2', 'Departamentul de Calculatoare si Tehnologia Informației');
+
+        // month
+        $sheet->mergeCells('C4:I4');
+        $sheet->setCellValue('C4', "EVIDENȚA NUMĂRULUI DE ORE LUCRATE DE CĂTRE CADRELE DIDACTICE TITULARE\nSAU CU CONTRACT DE MUNCĂ PE DURATĂ DETERMINATĂ");
+        $sheet->getStyle('C4')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+
+        // month
+        $sheet->mergeCells('E5:F5');
+        $sheet->setCellValue('E5', '***LUNA***');
+        $sheet->getStyle('E5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        // table header
+        $sheet->mergeCells('A7:B8');
+        $sheet->setCellValue('A7', "Nume și prenume\ncadru didactic");
+        $sheet->getStyle('A7')->getFont()->setBold(true);
+        $sheet->getStyle('A7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->mergeCells('C7:C8');
+        $sheet->setCellValue('C7', "Program\nde lucru");
+        $sheet->getStyle('C7')->getFont()->setBold(true);
+        $sheet->getStyle('C7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->mergeCells('D7:J7');
+        $sheet->setCellValue('D7', 'Activități desfășurate');
+        $sheet->getStyle('D7')->getFont()->setBold(true);
+        $sheet->mergeCells('K7:K8');
+        $sheet->setCellValue('K7', "Semnătură\ncadru didactic");
+        $sheet->getStyle('K7')->getFont()->setBold(true);
+        $sheet->getStyle('K7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->mergeCells('K9:K22');
+
+        // days of week
+        $days = ['***Luni***', '***Marți***', '***Miercuri***', '***Joi***', '***Vineri***', '***Sâmbătă***', '***Duminică***']; // will be replaced with: 23 feb., 24 feb.,  
+        $col = 'D';
+        foreach($days as $day) {
+            $sheet->setCellValue($col .'8', $day);
+            $sheet->getStyle($col . '8')->getFont()->setBold(true);
+            $col++;
+        }
+
+        // table data
+        $times = ['08-09','09-10','10-11','11-12','12-13','13-14','14-15','15-16','16-17','17-18','18-19','19-20','20-21','21-22'];
+        $sheet->mergeCells('A9:B22');
+        $sheet->setCellValue('A9', $userName !== '' ? $userName : "Nume și prenume\ncadru didactic");
+
+        $row = 9;
+        foreach($times as $time) {
+            $sheet->setCellValue('C' . $row, $time);
+            foreach (range('D', 'J') as $c) {
+                $sheet->setCellValue($c . $row, '-');
+                $fontColor = ($c === 'I' || $c === 'J') ? '800080' : '0000FF';
+                $sheet->getStyle($c . $row)->getFont()->getColor()->setARGB($fontColor);
+            }
+            $row++;
+        }
+
+        // total row
+        $sheet->mergeCells('A23:C23');
+        $sheet->setCellValue('A23', 'Total ore lucrate:');
+        $sheet->getStyle('A23')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle('A23')->getFont()->setBold(true);
+        foreach (range('D', 'K') as $c) {
+            $sheet->setCellValue($c . '23', '0');
+            $sheet->getStyle($c . '23')->getFont()->setBold(true);
+        }
+
+        // legend
+        $sheet->mergeCells('M7:N7');
+        $sheet->setCellValue('M7', "Legenda");
+        $sheet->getStyle('M7')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('M7')->getFont()->setBold(true);
+
+        $legend = [
+            ['CURS', 'A I (C)'], ['SEMINAR', 'A I (S)'], ['LABORATOR', 'A I (L)'], ['PROIECT', 'A I (P)'],
+            ['cap. A II', 'A II'], ['cap. B', 'B'], ['cap. C', 'C'], ['Deplasare internă', 'DI'],
+            ['Deplasare externă', 'DE'], ['Nu se aplică', '-'], ['CONCEDIU DE ODIHNĂ', 'CO'],
+            ['CONCEDIU MEDICAL', 'CME'], ['CONCEDIU FĂRĂ SALARIU', 'CFS'], ['CONCEDIU CREȘTERE COPIL', 'CCC'],
+            ['CONCEDIU DE MATERNITATE', 'CMA'], ['ABSENȚE NEMOTIVATE', 'ABS']
+        ];
+
+        $sheet->mergeCells('L8:L17');
+        $sheet->setCellValue('L8', "Activități\ndesfășurate în\nconformitate cu\nFișa Postului");
+        $sheet->getStyle('L8')->getFont()->setBold(true);
+        $sheet->mergeCells('L18:L23');
+        $sheet->setCellValue('L18', "Întreruperi\nactivitate");
+        $sheet->getStyle('L18')->getFont()->setBold(true);
+
+
+        $r = 8;
+        foreach($legend as $item) {
+            $sheet->setCellValue('M' . $r, $item[0]);
+            $sheet->setCellValue('N' . $r, $item[1]);
+            $sheet->getStyle('M' . $r)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle('N'. $r)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('N'. $r)->getFont()->setBold(true);
+            $r++;
+        }
+
+        // styling
+        $centerAlign = ['alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER]];
+        $sheet->getStyle('A7:K23')->applyFromArray($centerAlign);
+        $sheet->getStyle('L8:L23')->applyFromArray($centerAlign)->getAlignment()->setWrapText(true);
+
+        $thinBorder = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN]]];
+        $sheet->getStyle('A7:K23')->applyFromArray($thinBorder);
+        $sheet->getStyle('L7:N23')->applyFromArray($thinBorder);
+
+        $bgOrange = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FCE4D6']]];
+        $bgPink = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'F4CCCC']]];
+        $sheet->getStyle('D9:H22')->applyFromArray($bgOrange);
+        $sheet->getStyle('I9:J22')->applyFromArray($bgPink);
+
+        $bgYellow = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFF00']]];
+        $sheet->getStyle('L8:L23')->applyFromArray($bgYellow);
+
+        // observations
+        $sheet->setCellValue('A25', 'Observații:');
+        $sheet->getStyle('A25')->getFont()->setBold(true)->getColor()->setARGB('FF0000');
+        $sheet->getStyle('A25')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+
+        $allObservations = array_merge(['Cine a fost in delegație, să NU uite să completeze.'], $observations);
+        
+        $startRow = 25;
+        foreach ($allObservations as $index => $observation) {
+            $row = $startRow + $index;
+
+            $sheet->setCellValue('C' . $row, ($index + 1) . '.');
+            $sheet->getStyle('C' . $row)->getFont()->setBold(true)->getColor()->setARGB('FF0000');
+            $sheet->getStyle('C' . $row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+            $sheet->mergeCells('D' . $row . ':K' . $row);
+            $sheet->setCellValue('D' . $row, $observation);
+            $sheet->getStyle('D' . $row)->getFont()->setBold(true)->getColor()->setARGB('FF0000');
+            $sheet->getStyle('D' . $row . ':K' . $row)->getAlignment()->setWrapText(true);
+        }
+
+        // save temp file
+        $tempFile = $this->tempManager->getTemporaryFile('.xlsx');
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($tempFile);
+
+        return $tempFile;
+    }
+}

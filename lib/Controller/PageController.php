@@ -14,16 +14,15 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\IUserSession;
 use OCA\DCTIStaffTimekeepingApp\Data\UserDataService;
-use OCP\AppFramework\Http\TextPlainResponse;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
 use OCP\Http\Client\IClientService;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\ITempManager;
 use OCP\AppFramework\Http\DataResponse;
-use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
 use OCA\DCTIStaffTimekeepingApp\Service\ActivityService;
-use Punic\Data;
+use OCA\DCTIStaffTimekeepingApp\Data\DocumentDataService;
+use OCP\AppFramework\Http\DataDownloadResponse;
 
 // handles the main user interface and HTTP requests
 
@@ -36,6 +35,7 @@ class PageController extends Controller {
 	private IInitialState $initialStateService;
 	private ITempManager $tempManager;
 	private ActivityService $activityService;
+	private DocumentDataService $documentDataService;
 
 	public function __construct(
 		string $appName, 
@@ -47,7 +47,8 @@ class PageController extends Controller {
 		IEventDispatcher $eventDispatcher,
 		IInitialState $initialStateService,
 		ITempManager $tempManager,
-		ActivityService $activityService) {
+		ActivityService $activityService,
+		DocumentDataService $documentDataService) {
 			parent::__construct($appName, $request);
 			$this->userSession = $userSession;
 			$this->userDataService = $userDataService;
@@ -57,6 +58,29 @@ class PageController extends Controller {
 			$this->initialStateService = $initialStateService;
 			$this->tempManager = $tempManager;
 			$this->activityService = $activityService;
+			$this->documentDataService = $documentDataService;
+	}
+
+	#[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'GET', url: '/download/annex')]
+	public function downloadAnnex(): DataDownloadResponse {
+		$user = $this->userSession->getUser();
+		if($user === null) {
+			return new DataDownloadResponse('', '', 'text/plain');
+		}
+
+		$username = $user->getDisplayName();
+		$observations = [];
+
+		$filePath = $this->documentDataService->generateAnnexTemplate($observations, $username);
+
+		$fileContent = file_get_contents($filePath);
+		unlink($filePath); // unlink temp file from server
+
+		$fileName = 'Anexa_Pontaj_' . str_replace(' ', '_', $username) . '.xlsx';
+
+		return new DataDownloadResponse($fileContent, $fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 	}
 
 	/**

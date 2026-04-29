@@ -3,7 +3,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 
-const emit = defineEmits(['coursesImported'])
+const emit = defineEmits(['coursesImported', 'goToDownload'])
 
 	interface Course {
         id?: number | string
@@ -538,6 +538,10 @@ async function resetCalendar() {
     }
 }
 
+function navigateToDownload() {
+    emit('goToDownload')
+}
+
 </script>
 
 <template>
@@ -558,9 +562,12 @@ async function resetCalendar() {
                 <button class="button error" @click="resetCalendar" style="font-weight: bold;">
                      Reset
                 </button>
-                <button class="button primary" @click="openGenericAddModal" :class="$style.mainAddButton">
+                <button class="button" @click="openGenericAddModal" :class="$style.mainAddButton">
                     &plus; Add Activity
-                </button>                
+                </button>  
+                <button class="button primary" @click="navigateToDownload" style="font-weight: bold;">
+                    Next: Generate Documents &rarr;
+                </button>              
             </div>
         </div>
 
@@ -780,6 +787,15 @@ async function resetCalendar() {
     position: relative;
     white-space: normal; 
     overflow-wrap: break-word;
+}
+
+.headerActions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
 .deleteBtn {
