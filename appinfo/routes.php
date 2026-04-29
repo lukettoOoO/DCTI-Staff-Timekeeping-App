@@ -6,5 +6,7 @@ return [
         ['name' => 'page#getActivities', 'url' => '/activities', 'verb' => 'GET'],
         ['name' => 'page#saveActivity', 'url' => '/activities/save', 'verb' => 'POST'],
         ['name' => 'page#deleteActivity', 'url' => '/activities/delete', 'verb' => 'DELETE'],
+        ['name' => 'page#saveActivities', 'url' => '/activities/save-bulk', 'verb' => 'POST'],
+        ['name' => 'page#deleteAllActivities', 'url' => '/activities/delete-all', 'verb' => 'DELETE'],
     ]
 ];

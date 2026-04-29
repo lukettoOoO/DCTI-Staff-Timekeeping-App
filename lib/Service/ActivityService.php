@@ -102,6 +102,10 @@ class ActivityService {
         }
     }
 
+    public function deleteAllActivitiesForUser(string $userId): void {
+        $this->mapper->deleteForUser($userId);
+    }
+
     private function findActivityForUserById(string $userId, int $id): ?Activity {
         $activities = $this->mapper->findAllForUser($userId);
 

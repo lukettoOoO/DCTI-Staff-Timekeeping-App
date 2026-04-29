@@ -23,6 +23,7 @@ use OCP\ITempManager;
 use OCP\AppFramework\Http\DataResponse;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
 use OCA\DCTIStaffTimekeepingApp\Service\ActivityService;
+use Punic\Data;
 
 // handles the main user interface and HTTP requests
 
@@ -131,6 +132,44 @@ class PageController extends Controller {
         }
     }
 
+	/**
+     * saves an entire list of activities and returns their new IDs
+     * @NoCSRFRequired
+     * @NoAdminRequired
+     */
+    #[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'POST', url: '/activities/save-bulk')]
+    public function saveActivities(array $courses): DataResponse {
+        $user = $this->userSession->getUser();
+        if($user === null) {
+            return new DataResponse(['error' => 'User not logged in!'], 403);
+        }
+        $userId = $user->getUID();
+
+        try {
+            $savedIds = [];
+            foreach ($courses as $index => $course) {
+                $courseData = [
+                    'id' => $course['id'] ?? null,
+                    'activity_name' => $course['activity'],
+                    'type' => $course['type'],
+                    'location' => $course['location'] ?? '',
+                    'staff' => $course['staff'],
+                    'day' => $course['day'],
+                    'start_time' => $course['start_time'],
+                    'end_time' => $course['end_time'],
+                    'duration_hours' => (float)$course['duration_hours']
+                ];
+                $savedActivity = $this->activityService->saveActivity($userId, $courseData);
+                $savedIds[$index] = $savedActivity->getId();
+            }
+            return new DataResponse(['success' => true, 'saved_ids' => $savedIds]);
+        } catch (\Exception $e) {
+            return new DataResponse(['error' => $e->getMessage()], 500);
+        }
+    }
+
     #[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
@@ -145,6 +184,23 @@ class PageController extends Controller {
             return new DataResponse(['success' => true]);
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to delete activity: ' . $e->getMessage()], 500);
+        }
+    }
+
+	#[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete-all')]
+    public function deleteAllActivities(): DataResponse {
+        $user = $this->userSession->getUser();
+        if($user === null) {
+            return new DataResponse(['error' => 'User not logged in.'], 403);
+        }
+        
+        try {
+            $this->activityService->deleteAllActivitiesForUser($user->getUID());
+            return new DataResponse(['success' => true]);
+        } catch (\Exception $e) {
+            return new DataResponse(['error' => 'Failed to reset calendar: ' . $e->getMessage()], 500);
         }
     }
 

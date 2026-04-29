@@ -14,6 +14,7 @@
 		start_time: string
 		end_time: string
 		duration_hours: number
+		id?: number
 	}
 
 	const availableTypes = ['Curs', 'Seminar', 'Laborator', 'Proiect']
@@ -44,7 +45,38 @@
 
 	const searchQuery = ref<string>('')
 
-	const emit = defineEmits(['goToView']) // emit an event to navigate to the next step (TimetableView)
+	const emit = defineEmits(['goToView', 'fileUploaded']) // emit an event to navigate to the next step (TimetableView)
+
+	function showToast(message: string) {
+		const toast = document.createElement("div");
+		toast.textContent = message;
+
+		toast.style.position = "fixed";
+		toast.style.bottom = "20px";
+		toast.style.right = "20px";
+		toast.style.background = "#333";
+		toast.style.color = "white";
+		toast.style.padding = "12px 18px";
+		toast.style.borderRadius = "10px";
+		toast.style.boxShadow = "0 4px 12px rgba(0,0,0,0.2)";
+		toast.style.zIndex = "9999";
+		toast.style.fontSize = "14px";
+		toast.style.opacity = "0";
+		toast.style.transition = "opacity 0.3s ease";
+
+		document.body.appendChild(toast);
+
+		setTimeout(() => {
+			toast.style.opacity = "1";
+		}, 10);
+
+		setTimeout(() => {
+			toast.style.opacity = "0";
+			setTimeout(() => {
+			toast.remove();
+			}, 300);
+		}, 3000);
+	}
 
 	function navigateToNextStep() {
 		emit('goToView', { courses: coursesList.value, user: currentUser.value }) // pass the courses data and current logged in user to the next component
@@ -55,6 +87,23 @@
 		const startHour = parseInt(start.split(':')[0] ?? '0', 10)
 		const endHour = parseInt(end.split(':')[0] ?? '0', 10)
 		return Math.max(0, endHour - startHour)
+	}
+
+	function checkOverlap(day: string, startHour: number, endHour: number, excludeIndex: number = -1): boolean {
+		const myCourses = coursesList.value.filter((c, idx) => isMyCourse(c.staff, currentUser.value) && idx !== excludeIndex)
+
+		for (const c of myCourses) {
+			if(c.day !== day) 
+				continue
+
+			const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+			const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+
+			if (startHour < cEnd && endHour > cStart) {
+				return true
+			}
+		}
+		return false
 	}
 
 	function updateEditDuration() {
@@ -71,10 +120,25 @@
 	}
 		
 	// delete course from the list
-	function deleteCourse(index: number) {
+	async function deleteCourse(index: number) {
 		const realIndex = getOriginalIndex(index)
 		if(realIndex !== -1) {
+			const courseToDelete = coursesList.value[realIndex]
+			if (!courseToDelete) {
+				return
+			}
+
+			if (courseToDelete.id) {
+				try {
+					await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
+				} catch (error) {
+					console.error("Failed to delete from DB", error)
+					alert("Database deletion failed!")
+					return
+				}
+			}
 			coursesList.value.splice(realIndex, 1)
+			showToast("Activity deleted.")
 		}
 	}
 
@@ -88,13 +152,46 @@
 	}
 	
 	// save edit
-	function saveEdit() {
+	async function saveEdit() {
 		if(editingIndex.value !== null) {
-			// merge the edited form data back into the original item
-			coursesList.value[editingIndex.value] = { ...coursesList.value[editingIndex.value], ...editForm.value } as Course
-			// reset edit state
+			const originalCourse = coursesList.value[editingIndex.value]
+			if (!originalCourse) {
+				// if the original cannot be found, cancel edit gracefully
+				editingIndex.value = null
+				editForm.value = {}
+				showToast("Original activity not found.")
+				return
+			}
+
+			const updatedCourse = { ...originalCourse, ...editForm.value } as Course
+
+			// if after edit course belongs to current user, asave it to db
+			if (isMyCourse(updatedCourse.staff, currentUser.value)) {
+				try {
+					const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), updatedCourse)
+					if (resp.data && resp.data.success) {
+						updatedCourse.id = resp.data.activity_id // update id
+					}
+				} catch (error) {
+					console.error("Error saving modified activity", error)
+					alert("Could not add activity to database!")
+					return
+				}
+			} 
+			// if no longer mine, delete from db
+			else if (originalCourse.id) {
+				try {
+					await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${originalCourse.id}`))
+					updatedCourse.id = undefined
+				} catch (error) {
+					console.error("Error deleting activity from database!", error)
+				}
+			}
+
+			coursesList.value[editingIndex.value] = updatedCourse
 			editingIndex.value = null
 			editForm.value = {}
+			showToast("Activity updated.")
 		}
 	}
 
@@ -111,6 +208,43 @@
 			newCourse.value = { activity: '', staff: '', location: '', type: 'Curs', day: 'Monday', start_time: '08:00', end_time: '10:00', duration_hours: 2 }
 		}
 	}
+
+	// claim a course that is unknown or doesn't belong to current logged in staff
+	async function claimCourse(course: Course, index: number) {
+    const realIndex = getOriginalIndex(index)
+    if (realIndex === -1) return
+
+    // extract hours to verify overlap
+    const startHour = parseInt(course.start_time.split(':')[0] ?? '0', 10)
+    const endHour = parseInt(course.end_time.split(':')[0] ?? '0', 10)
+
+    // check overlap
+    if (checkOverlap(course.day, startHour, endHour, realIndex)) {
+        alert("You cannot claim this activity! It overlaps with a course you already have in your schedule for that day and time.")
+        return
+    }
+
+	try {
+		const courseToSave = {
+			...course,
+			staff: currentUser.value
+		}
+
+		const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), courseToSave)
+
+		if(response.data && response.data.success) {
+			const target = coursesList.value[realIndex]
+			if (target) {
+				target.staff = currentUser.value
+				target.id = response.data.activity_id
+			}
+			showToast(`Activity "${course.activity}" was added to your calendar.`);
+		}
+	} catch (e) {
+		console.error("error at claiming: ", e)
+		alert("Could not claim activity!");
+	}
+}
 
 	function normalizeText(text: string) {
 		// remove accents and convert to lowercase for better name matching
@@ -203,7 +337,7 @@
 		formData.append('file', file!)
 
 		try {
-			uploadStatus.value = "Uploading..."
+			uploadStatus.value = "Uploading... (this may take a few seconds)"
 			const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
 				headers: {
 					'Content-Type': 'multipart/form-data'
@@ -260,6 +394,39 @@
 			console.log("Extracted courses:", coursesList.value)
 
 			uploadStatus.value = "File uploaded successfully!"
+
+
+
+		const myCoursesIndices: number[] = []
+        const myCoursesToSave: Course[] = []
+
+        coursesList.value.forEach((c, idx) => {
+            if (isMyCourse(c.staff, currentUser.value)) {
+                const startHour = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+                const endHour = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+                
+                const isOverlapping = myCoursesToSave.some(savedCourse => {
+                    if (savedCourse.day !== c.day) return false
+                    const sStart = parseInt(savedCourse.start_time.split(':')[0] ?? '0', 10)
+                    const sEnd = parseInt(savedCourse.end_time.split(':')[0] ?? '0', 10)
+                    return (startHour < sEnd && endHour > sStart)
+                })
+
+                if (!isOverlapping) {
+                    myCoursesIndices.push(idx)
+                    myCoursesToSave.push(c)
+                } else {
+                    console.warn(`Skipped auto-save due to overlapping: ${c.activity}`)
+                }
+            }
+        })
+
+		if (myCoursesToSave.length > 0) {
+			showToast(`${myCoursesToSave.length} course(s) automatically assigned to you.`)
+		}
+
+		emit('fileUploaded')
+
 		} catch (error: unknown) {
 			uploadStatus.value = "Error occurred while uploading."
 			if (hasResponseData(error)) {
@@ -298,25 +465,32 @@
 		<div v-if="coursesList.length > 0" :class="$style.coursesContainer">
 
 			<div :class="$style.tableHeader">
-				<h3>Edit extracted courses:</h3>
-				
-				<div :class="$style.headerActions">
-					<!-- search bar -->
-						<div :class="$style.inputGroup">
-						<input
-							type="text"
-							v-model="searchQuery"
-							placeholder="Search by name, staff, group..."
-							:class="$style.searchInput"
-						/>
-						</div>
-						<!-- my courses checkbox -->
-						<label v-if="currentUser" :class="$style.inputGroup">
-						<input type="checkbox" v-model="showOnlyMyCourses" />
-						<span>Show only my courses ({{ currentUser }})</span>
-						</label>
-				</div>
-			</div>
+               <div :class="$style.headerTextContent">
+                    <h3>Extracted Courses</h3>
+                    <p>You can edit/claim the extracted courses before saving them to your calendar.</p>
+                    <p style="color: #888; font-size: 13px; margin-top: 4px; line-height: 1.4;">
+                        ⓘ <strong>Info:</strong> This is a temporary list. Your courses will be automatically saved to the calendar after you press the "Next: Timetable View" button.
+                        Courses that match your name in the timetable have been automatically marked as yours.
+                        You can claim (<strong>Claim</strong>) the Unknown activities if they belong to you.
+                        When you are finished, click "Next: Timetable View" to see your final schedule.
+                    </p>
+                </div>
+
+                <div :class="$style.headerActions">
+                    <div :class="$style.inputGroup">
+                        <input
+                            type="text"
+                            v-model="searchQuery"
+                            placeholder="Search by name, staff, group..."
+                            :class="$style.searchInput"
+                        />
+                    </div>
+                    <label v-if="currentUser" :class="$style.inputGroup">
+                        <input type="checkbox" v-model="showOnlyMyCourses" />
+                        <span style="white-space: nowrap;">Show only my courses ({{ currentUser }})</span>
+                    </label>
+                </div>
+            </div>
 
 			<!-- scrollable table container-->
 			<div :class="$style.tableWrapper">
@@ -328,8 +502,7 @@
 							<th>Staff</th>
 							<th>Location</th>
 							<th>Day</th>
-							<th>Start Time</th>
-							<th>End Time</th>
+							<th>Interval</th>
 							<th>Duration (hours)</th>
 							<th>Actions</th>
 						</tr>
@@ -356,13 +529,11 @@
 									</select>
 								</td>
 
-								<td>
+								<td style="display:flex; gap:4px; align-items:center;">
 									<select v-model="editForm.start_time" @change="updateEditDuration">
 										<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
 									</select>
-								</td>
-
-								<td>
+									<span>–</span>
 									<select v-model="editForm.end_time" @change="updateEditDuration">
 										<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
 									</select>
@@ -370,24 +541,33 @@
 
 								<td><input type="number" v-model="editForm.duration_hours" readonly disabled/></td>
 
-								<td :class="$style.actionCells">
-									<button type="button" @click="saveEdit" class="button primary">Save</button>
-									<button type="button" @click="cancelEdit" class="button">Cancel</button>
+								<td :class="$style.actionsCells">
+									<button type="button" @click="saveEdit" class="button primary" title="Save">Save</button>
+									<button type="button" @click="cancelEdit" class="button" title="Cancel">Cancel</button>
 								</td>
 							</template>
 
 							<!-- else show standard text-->
 							<template v-else>
-								<td>{{ course.activity }}</td>
+								<td :title="course.activity">{{ course.activity }}</td>
 								<td>{{ course.type }}</td>
-								<td>{{ course.staff }}</td>
+								<td :title="course.staff">{{ course.staff }}</td>
 								<td>{{ course.location }}</td>
 								<td>{{ course.day }}</td>
-								<td>{{ course.start_time }}</td>
-								<td>{{ course.end_time }}</td>
+								<td>{{ course.start_time }} - {{ course.end_time }}</td>
 								<td>{{ course.duration_hours }}</td>
 								<td :class="$style.actionsCells">
 									<button type="button" @click="startEdit(index)" class="button">Edit</button>
+
+									<button
+										v-if="!isMyCourse(course.staff, currentUser) || course.staff === 'Unknown'"
+										type="button"
+										@click="claimCourse(course, index)"
+										class="button primary"
+									>
+										Claim
+									</button>
+
 									<button type="button" @click="deleteCourse(index)" class="button error">Delete</button>
 								</td>
 							</template>
@@ -408,13 +588,12 @@
 									<option v-for="d in availableDays" :key="d" :value="d">{{ d }}</option>
 								</select>
 							</td>
-							<td>
-								<select v-model="newCourse.start_time" @change="updateNewCourseDuration">
+							<td style="display:flex; gap:4px; align-items:center;">
+								<select v-model="editForm.start_time" @change="updateEditDuration">
 									<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
 								</select>
-							</td>
-							<td>
-								<select v-model="newCourse.end_time" @change="updateNewCourseDuration">
+								<span>–</span>
+								<select v-model="editForm.end_time" @change="updateEditDuration">
 									<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
 								</select>
 							</td>
@@ -466,14 +645,32 @@
 
 .table {
     width: max-content;
+    min-width: 100%;
     border-collapse: collapse;
     margin-top: 0; 
 }
 
 .table th, .table td {
     text-align: left;
-    padding: 8px 12px; /* 8px top/bottom, 12px left/right */
+    padding: 4px 8px;
     border-bottom: 1px solid var(--color-border, #ccc);
+    font-size: 13px;
+    white-space: nowrap;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.table th:first-child,
+.table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    background-color: var(--color-main-background, #fff);
+    box-shadow: 2px 0 4px rgba(0,0,0,0.08);
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .table th {
@@ -494,31 +691,56 @@
 
 .actionsCells {
     display: flex;
-    gap: 8px;
-    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
 }
 
 .tableWrapper {
     max-height: 400px;
     overflow-y: auto;
+    overflow-x: auto;
     border: 1px solid var(--color-border, #ccc);
     border-radius: var(--border-radius-large, 4px);
+    position: relative;
 }
 
 .table th:last-child,
 .table td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 6;
+    background-color: var(--color-main-background, #fff);
+    box-shadow: -2px 0 4px rgba(0,0,0,0.08);
     white-space: nowrap;
-    width: 150px;
+    width: auto;
+    max-width: none;
+    overflow: visible;
+    padding-right: 24px;
+}
+
+.table thead th:first-child,
+.table thead th:last-child {
+    background-color: var(--color-background-dark, #f5f5f5);
+    z-index: 12;
 }
 
 .tableHeader {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+    gap: 24px;
 }
 
 .tableHeader h3 {
+    margin: 0;
+}
+
+.headerTextContent {
+    flex: 1;
+}
+
+.headerTextContent h3 {
     margin: 0;
 }
 

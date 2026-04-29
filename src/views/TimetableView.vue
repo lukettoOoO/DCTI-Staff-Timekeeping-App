@@ -523,21 +523,44 @@ function handleDragEnd() {
     draggedCourse.value = null;
     hoveredCell.value = null;
 }
+
+async function resetCalendar() {
+    if (confirm("Are you sure?\n\nThis will permanently delete all activities from your personal calendar.")) {
+        try {
+            const response = await axios.delete(generateUrl('/apps/dctistafftimekeepingapp/activities/delete-all'))
+            if (response.data && response.data.success) {
+                localCourses.value = []
+            }
+        } catch (error) {
+            console.error('Error resetting calendar:', error)
+            alert("Could not reset the calendar!")
+        }
+    }
+}
+
 </script>
 
 <template>
     <div :class="$style.calendarContainer">
         <div :class="$style.header">
             <div>
-                <h2>Timetable View</h2>
+                <h2>Personal Timetable View</h2>
                 <p>User: <strong>{{ props.user }}</strong></p>
+                <p style="color: #888; font-size: 13px; max-width: 600px; margin-top: 4px;">
+                    ⓘ <strong>Info:</strong> This is your permanently saved calendar.
+                    Drag and drop the cards to move them, or drag the edges to resize them.
+                    Click on the cards to edit them.
+                    Click on any available slots to add new activities or use the "Add Activity" button.
+                </p>
             </div>
             
             <div :class="$style.headerActions">
+                <button class="button error" @click="resetCalendar" style="font-weight: bold;">
+                     Reset
+                </button>
                 <button class="button primary" @click="openGenericAddModal" :class="$style.mainAddButton">
                     &plus; Add Activity
                 </button>                
-                <p>Click on an activity to edit it.</p>
             </div>
         </div>
 
@@ -655,7 +678,6 @@ function handleDragEnd() {
                 </div>
             </div>
         </div>
-        <p>Drag and drop activities to move them at different time slots. You can resize activities by dragging their upper or lower borders up or down.</p>
     </div>
 </template>
 
