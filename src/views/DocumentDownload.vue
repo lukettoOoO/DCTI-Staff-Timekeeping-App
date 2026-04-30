@@ -9,13 +9,30 @@ const props = defineProps({
     }
 })
 
+const observations = ref<string[]>([])
+
+function addObservation() {
+    observations.value.push('')
+}
+
+function removeObservation(index: number) {
+    observations.value.splice(index, 1)
+}
+
 async function downloadAnnex() {
-    const downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/annex')
+    const validObs = observations.value.filter(obs => obs.trim() !== '')
+
+    let downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/annex')
+
+    if(validObs.length > 0) {
+        downloadUrl += '?observations=' + encodeURIComponent(JSON.stringify(validObs))
+    }
+
     window.location.href = downloadUrl
 }
 
 async function downloadMonthlyTimesheet() {
-
+    // to be implemented
 }
 </script>
 
@@ -29,6 +46,26 @@ async function downloadMonthlyTimesheet() {
                     ⓘ <strong>Info:</strong> Download your generated Excel files below. The data is pulled directly from your saved Timetable.
                 </p>
             </div>
+        </div>
+
+        <div :class="$style.observationsSection">
+            <h3 style="margin-top: 0;">Custom observations</h3>
+            <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
+                Add any custom observations you want to appear at the bottom of the annex (e.g., details about delegations). 
+            </p>
+
+            <div v-for="(obs, index) in observations" :key="index" :class="$style.observationItem">
+                <input 
+                    type="text" 
+                    v-model="observations[index]" 
+                    placeholder="Write observation here..." 
+                />
+                <button class="button error" @click="removeObservation(index)" title="Delete row">✖</button>
+            </div>
+            
+            <button class="button" @click="addObservation" style="margin-top: 8px;">
+                &plus; Add Observation
+            </button>
         </div>
 
         <div :class="$style.cardsWrapper">
@@ -62,11 +99,35 @@ async function downloadMonthlyTimesheet() {
     align-items: center;
 }
 
+.observationsSection {
+    background-color: var(--color-background-dark, #27272e);
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-large, 8px);
+    padding: 24px;
+    margin-bottom: 24px;
+}
+
+.observationItem {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    align-items: center;
+}
+
+.observationItem input {
+    flex: 1;
+    padding: 10px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border, #444);
+    background: var(--color-main-background, #181822);
+    color: var(--color-main-text, #fff);
+    font-size: 14px;
+}
+
 .cardsWrapper {
     display: flex;
     gap: 24px;
     flex-wrap: wrap;
-    margin-top: 24px;
 }
 
 .docCard {

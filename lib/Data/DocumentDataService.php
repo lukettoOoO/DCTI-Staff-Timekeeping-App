@@ -18,10 +18,15 @@ class DocumentDataService {
         $this->tempManager = $tempManager;
     }
 
-    /**
-     * generate annex template
-     */
-    public function generateAnnexTemplate(array $observations = [], string $userName = '') {
+    public function generateAnnexTemplate(array $activities, array|string $observations = [], string|array $userName = '') {
+        if (is_string($observations) && is_array($userName)) {
+            $resolvedUserName = $observations;
+            $resolvedObservations = $userName;
+        } else {
+            $resolvedUserName = is_string($userName) ? $userName : '';
+            $resolvedObservations = is_array($observations) ? $observations : [];
+        }
+
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('TCMDD-sapt-1');
@@ -54,7 +59,7 @@ class DocumentDataService {
 
         // month
         $sheet->mergeCells('E5:F5');
-        $sheet->setCellValue('E5', '***LUNA***');
+        $sheet->setCellValue('E5', '***LUNA***'); // to be changed
         $sheet->getStyle('E5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         // table header
@@ -74,9 +79,11 @@ class DocumentDataService {
         $sheet->getStyle('K7')->getFont()->setBold(true);
         $sheet->getStyle('K7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->mergeCells('K9:K22');
+        $sheet->setCellValue('K9', '***'); // to be changed
+        $sheet->getStyle('K9')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         // days of week
-        $days = ['***Luni***', '***Marți***', '***Miercuri***', '***Joi***', '***Vineri***', '***Sâmbătă***', '***Duminică***']; // will be replaced with: 23 feb., 24 feb.,  
+        $days = ['***Luni***', '***Marți***', '***Miercuri***', '***Joi***', '***Vineri***', '***Sâmbătă***', '***Duminică***']; // (to be changed) will be replaced with: 23 feb., 24 feb.,  
         $col = 'D';
         foreach($days as $day) {
             $sheet->setCellValue($col .'8', $day);
@@ -87,7 +94,7 @@ class DocumentDataService {
         // table data
         $times = ['08-09','09-10','10-11','11-12','12-13','13-14','14-15','15-16','16-17','17-18','18-19','19-20','20-21','21-22'];
         $sheet->mergeCells('A9:B22');
-        $sheet->setCellValue('A9', $userName !== '' ? $userName : "Nume și prenume\ncadru didactic");
+        $sheet->setCellValue('A9', $resolvedUserName !== '' ? $resolvedUserName : "Nume și prenume\ncadru didactic");
 
         $row = 9;
         foreach($times as $time) {
@@ -100,15 +107,64 @@ class DocumentDataService {
             $row++;
         }
 
+        $dayColumnMap = [
+            'Monday' => 'D', 'Tuesday' => 'E', 'Wednesday' => 'F', 'Thursday' => 'G', 'Friday' => 'H', 'Saturday' => 'I', 'Sunday' => 'J'
+        ];
+
+        $typeAbbreviationMap = [
+            'Curs' => 'A I (C)', 'Seminar' => 'A I (S)', 'Laborator' => 'A I (L)', 'Proiect' => 'A I (P)',
+            'cap. A II' => 'A II', 'cap. B' => 'B', 'cap. C' => 'C', 'Deplasare internă' => 'DI',
+            'Deplasare externă' => 'DE', 'Nu se aplică' => '-', 'Concediu de odihnă' => 'CO',
+            'Concediu medical' => 'CME', 'Concediu fără salariu' => 'CFS', 'Concediu creștere copil' => 'CCC',
+            'Concediu de maternitate' => 'CMA', 'Absențe nemotivate' => 'ABS'
+        ];
+
+        $dailyTotals = ['D' => 0, 'E' => 0, 'F' => 0, 'G' => 0, 'H' => 0, 'I' => 0, 'J' => 0];
+        $nonWorkingAbbreviations =['CO', 'CME', 'CFS', 'CCC', 'CMA', 'ABS', '-'];
+
+        foreach ($activities as $act) {
+            $dayName = $act['day'];
+            if(!isset($dayColumnMap[$dayName])) {
+                continue;
+            }
+
+            $colLetter = $dayColumnMap[$dayName];
+            $time = $act['start_time'] ?? '08:00';
+            $duration = (int)($act['duration_hours'] ?? 1);
+            $type = $act['type'] ?? '';
+
+            $startHour = (int)explode(':', $time)[0];
+            $abbreviation = $typeAbbreviationMap[$type] ?? $type;
+
+            for($i = 0; $i < $duration; $i++) {
+                $currentHour = $startHour + $i;
+                if($currentHour >= 8 && $currentHour <= 21) {
+                    $targetRow = 9 + ($currentHour - 8);
+
+                    $sheet->setCellValue($colLetter . $targetRow, $abbreviation);
+                    $sheet->getStyle($colLetter . $targetRow)->getFont()->setBold(true);
+
+                    if(!in_array($abbreviation, $nonWorkingAbbreviations)) {
+                        $dailyTotals[$colLetter]++;
+                    }
+                }
+            }
+        }
+
         // total row
         $sheet->mergeCells('A23:C23');
         $sheet->setCellValue('A23', 'Total ore lucrate:');
         $sheet->getStyle('A23')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         $sheet->getStyle('A23')->getFont()->setBold(true);
-        foreach (range('D', 'K') as $c) {
-            $sheet->setCellValue($c . '23', '0');
+
+        $grandTotal = 0;
+        foreach($dailyTotals as $c => $total) {
+            $sheet->setCellValue($c . '23', $total);
             $sheet->getStyle($c . '23')->getFont()->setBold(true);
+            $grandTotal += $total;
         }
+        $sheet->setCellValue('K23', $grandTotal);
+        $sheet->getStyle('K23')->getFont()->setBold(true);
 
         // legend
         $sheet->mergeCells('M7:N7');
@@ -164,7 +220,7 @@ class DocumentDataService {
         $sheet->getStyle('A25')->getFont()->setBold(true)->getColor()->setARGB('FF0000');
         $sheet->getStyle('A25')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
-        $allObservations = array_merge(['Cine a fost in delegație, să NU uite să completeze.'], $observations);
+        $allObservations = array_merge(['Cine a fost in delegație, să NU uite să completeze.'], $resolvedObservations);
         
         $startRow = 25;
         foreach ($allObservations as $index => $observation) {

@@ -337,7 +337,7 @@
 		formData.append('file', file!)
 
 		try {
-			uploadStatus.value = "Uploading... (this may take a few seconds)"
+			uploadStatus.value = "Uploading... (this may take a few moments)"
 			const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
 				headers: {
 					'Content-Type': 'multipart/form-data'

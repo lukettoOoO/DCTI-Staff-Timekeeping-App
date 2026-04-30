@@ -64,24 +64,38 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/download/annex')]
-	public function downloadAnnex(): DataDownloadResponse {
-		$user = $this->userSession->getUser();
-		if($user === null) {
-			return new DataDownloadResponse('', '', 'text/plain');
-		}
+    public function downloadAnnex(): DataDownloadResponse {
+        $user = $this->userSession->getUser();
+        if($user === null) {
+            return new DataDownloadResponse('', '', 'text/plain');
+        }
 
-		$username = $user->getDisplayName();
-		$observations = [];
+        $username = $user->getDisplayName();
+        $userId = $user->getUID();
 
-		$filePath = $this->documentDataService->generateAnnexTemplate($observations, $username);
+		// extract observations sent from vue from url parameter (if any)
+        $observations = [];
+        $obsParam = $this->request->getParam('observations', '');
+        if ($obsParam !== '') {
+            $decoded = json_decode($obsParam, true);
+            if (is_array($decoded)) {
+                $observations = $decoded;
+            }
+        }
 
-		$fileContent = file_get_contents($filePath);
-		unlink($filePath); // unlink temp file from server
+        // extract all activities for the user to include in the annex
+        $activities = $this->activityService->getActivitiesForUser($userId);
 
-		$fileName = 'Anexa_Pontaj_' . str_replace(' ', '_', $username) . '.xlsx';
+        // send to document service to generate the annex template with the activities and observations
+        $filePath = $this->documentDataService->generateAnnexTemplate($activities, $observations, $username);
 
-		return new DataDownloadResponse($fileContent, $fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-	}
+        $fileContent = file_get_contents($filePath);
+        unlink($filePath); // delete temp file
+
+        $fileName = 'Anexa_Pontaj_' . str_replace(' ', '_', $username) . '.xlsx';
+
+        return new DataDownloadResponse($fileContent, $fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
 
 	/**
 	 * get activities using GET request
