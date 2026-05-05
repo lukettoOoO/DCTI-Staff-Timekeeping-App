@@ -18,6 +18,13 @@ class DocumentDataService {
         $this->tempManager = $tempManager;
     }
 
+    /**
+     * Generates the annex template in Excel format based on the provided activities, observations and user name. 
+     * The generated file is saved as a temporary file and its path is returned.
+     * @param array $activities - an array of activities to be included in the template, each activity is an associative array with properties like 'day', 'start_time', 'duration_hours', 'type', etc.
+     * @param array|string $observations - either a string with a single observation or an array of multiple observations to be included in the template
+     * @param string|array $userName - either a string with the user's name or an array containing the user's name as its first element
+     */
     public function generateAnnexTemplate(array $activities, array|string $observations = [], string|array $userName = '') {
         if (is_string($observations) && is_array($userName)) {
             $resolvedUserName = $observations;
@@ -52,7 +59,7 @@ class DocumentDataService {
         $sheet->setCellValue('A1', 'Universitatea Politehnica Timișoara');
         $sheet->setCellValue('A2', 'Departamentul de Calculatoare si Tehnologia Informației');
 
-        // month
+        // title
         $sheet->mergeCells('C4:I4');
         $sheet->setCellValue('C4', "EVIDENȚA NUMĂRULUI DE ORE LUCRATE DE CĂTRE CADRELE DIDACTICE TITULARE\nSAU CU CONTRACT DE MUNCĂ PE DURATĂ DETERMINATĂ");
         $sheet->getStyle('C4')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
@@ -91,7 +98,7 @@ class DocumentDataService {
             $col++;
         }
 
-        // table data
+        // time slots and filling with data
         $times = ['08-09','09-10','10-11','11-12','12-13','13-14','14-15','15-16','16-17','17-18','18-19','19-20','20-21','21-22'];
         $sheet->mergeCells('A9:B22');
         $sheet->setCellValue('A9', $resolvedUserName !== '' ? $resolvedUserName : "Nume și prenume\ncadru didactic");
@@ -122,6 +129,7 @@ class DocumentDataService {
         $dailyTotals = ['D' => 0, 'E' => 0, 'F' => 0, 'G' => 0, 'H' => 0, 'I' => 0, 'J' => 0];
         $nonWorkingAbbreviations =['CO', 'CME', 'CFS', 'CCC', 'CMA', 'ABS', '-'];
 
+        // fill activities
         foreach ($activities as $act) {
             $dayName = $act['day'];
             if(!isset($dayColumnMap[$dayName])) {
@@ -151,7 +159,7 @@ class DocumentDataService {
             }
         }
 
-        // total row
+        // total row (grand total)
         $sheet->mergeCells('A23:C23');
         $sheet->setCellValue('A23', 'Total ore lucrate:');
         $sheet->getStyle('A23')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);

@@ -163,6 +163,16 @@
 				return
 			}
 
+			// validate that start time is before end time
+			if (editForm.value.start_time && editForm.value.end_time) {
+				const startHour = parseInt(editForm.value.start_time.split(':')[0] ?? '0', 10)
+				const endHour = parseInt(editForm.value.end_time.split(':')[0] ?? '0', 10)
+				if (startHour >= endHour) {
+					showToast("Start time must be before end time!")
+					return
+				}
+			}
+
 			const updatedCourse = { ...originalCourse, ...editForm.value } as Course
 
 			// if after edit course belongs to current user, asave it to db
@@ -204,6 +214,13 @@
 	// add new course to the list
 	function addCourse() {
 		if (newCourse.value.activity && newCourse.value.staff) {
+			// validate that start time is before end time
+			const startHour = parseInt(newCourse.value.start_time?.split(':')[0] ?? '0', 10)
+			const endHour = parseInt(newCourse.value.end_time?.split(':')[0] ?? '0', 10)
+			if (startHour >= endHour) {
+				showToast("Start time must be before end time!")
+				return
+			}
 			coursesList.value.push(newCourse.value as Course)
 			newCourse.value = { activity: '', staff: '', location: '', type: 'Curs', day: 'Monday', start_time: '08:00', end_time: '10:00', duration_hours: 2 }
 		}

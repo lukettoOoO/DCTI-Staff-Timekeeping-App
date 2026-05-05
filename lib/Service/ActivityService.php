@@ -7,8 +7,10 @@ namespace OCA\DCTIStaffTimekeepingApp\Service;
 use OCA\DCTIStaffTimekeepingApp\Db\Activity;
 use OCA\DCTIStaffTimekeepingApp\Db\ActivityMapper;
 use Exception;
-use kornrunner\Blurhash\AC;
 
+/**
+ * Manages the interactions with the database through the ActivityMapper. (intermediary between PageController and ActivityMapper)
+ */
 class ActivityService {
     private ActivityMapper $mapper;
 
@@ -17,7 +19,8 @@ class ActivityService {
     }
 
     /**
-     *  get all activities for a given user in array format with specific properties
+     *  Get all activities for a given user in array format with specific properties.
+     *  This is done to convert the data between the database layer (Activity entity) and the format of data used in the frontend (Vue.js).
      *  @param string $userId
      *  @return array
      * */
@@ -42,8 +45,8 @@ class ActivityService {
     }
 
     /**
-     * store new courses added in interface
-     * this method covers both creating new activity and updating existing one based on presence of id in $data
+     * Store new courses added in the frontend.
+     * This method covers both creating new activity and updating existing one based on presence of id in $data.
      * @param string $userId
      * @param array $courseData - activity as array (parsed json object)
      * @return Activity 
@@ -51,19 +54,16 @@ class ActivityService {
     public function saveActivity(string $userId, array $courseData): Activity {
         $activity = new Activity();
 
-        // if id is present, we are updating existing activity, so we need to load it first
         if(isset($courseData['id']) && $courseData['id'] !== null) {
             $existingActivity = $this->findActivityForUserById($userId, (int)$courseData['id']);
             if ($existingActivity !== null) {
                 $activity = $existingActivity;
             } else {
-                // if activity with given id does not exist, we will create new one
                 $activity = new Activity();
                 $activity->setUserId($userId);
             }
         }
         else {
-            // no id, creating new activity, set userId
             $activity->setUserId($userId);
         }
 
@@ -84,7 +84,8 @@ class ActivityService {
         }
     }
 
-    /** deletion of a single activity
+    /** Deletion of a single activity.
+     * Verifies if the activity with the given id belongs to the user and then deletes it. If the activity is not found or does not belong to the user, an exception is thrown.
      * @param int $id
      * @param string $userId
      */
@@ -95,17 +96,24 @@ class ActivityService {
             if ($activity) {
                 $this->mapper->delete($activity);
             } else {
-                throw new Exception("Activity not found for deletion");
+                throw new Exception("Activity not found for deletion!");
             }
         } catch (Exception $e) {
-            throw new Exception("Error occurred while deleting activity: " . $e->getMessage());
+            throw new Exception("Error occurred while deleting activity: " . $e->getMessage() . "!");
         }
     }
 
+    /**
+     * Delete all activities for a given user. This is used when user wants to delete all their activities at once from the frontend (the "Reset" button in the calendar, for ex.).
+     */
     public function deleteAllActivitiesForUser(string $userId): void {
         $this->mapper->deleteForUser($userId);
     }
 
+    /**
+     * Find a specific activity for a user by its id. 
+     * This is used in the saveActivity method to check if we need to create a new activity or update an existing one.
+     */
     private function findActivityForUserById(string $userId, int $id): ?Activity {
         $activities = $this->mapper->findAllForUser($userId);
 

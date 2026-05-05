@@ -13,9 +13,7 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\IUserSession;
-use OCA\DCTIStaffTimekeepingApp\Data\UserDataService;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
-use OCP\Http\Client\IClientService;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\ITempManager;
@@ -28,8 +26,6 @@ use OCP\AppFramework\Http\DataDownloadResponse;
 
 class PageController extends Controller {
 	private IUserSession $userSession; // logged in user
-	private UserDataService $userDataService; // custom class for user data extraction
-	private IClientService $clientService;
 	private TimetableDataService $timetableDataService;
 	private IEventDispatcher $eventDispatcher;
 	private IInitialState $initialStateService;
@@ -41,8 +37,6 @@ class PageController extends Controller {
 		string $appName, 
 		IRequest $request,
 		IUserSession $userSession,
-		UserDataService $userDataService,
-		IClientService $clientService,
 		TimetableDataService $timetableDataService,
 		IEventDispatcher $eventDispatcher,
 		IInitialState $initialStateService,
@@ -51,8 +45,6 @@ class PageController extends Controller {
 		DocumentDataService $documentDataService) {
 			parent::__construct($appName, $request);
 			$this->userSession = $userSession;
-			$this->userDataService = $userDataService;
-			$this->clientService = $clientService;
 			$this->timetableDataService = $timetableDataService;
 			$this->eventDispatcher = $eventDispatcher;
 			$this->initialStateService = $initialStateService;
@@ -61,8 +53,11 @@ class PageController extends Controller {
 			$this->documentDataService = $documentDataService;
 	}
 
-	#[NoCSRFRequired]
-    #[NoAdminRequired]
+    /**
+     * Generates and provides data for the annex document for download, based on the user's activities and optional observations.
+     */
+	#[NoCSRFRequired] // this route is triggered by a simple link click, not a form submission, so CSRF protection is not needed
+    #[NoAdminRequired] // no admin permissions required
     #[FrontpageRoute(verb: 'GET', url: '/download/annex')]
     public function downloadAnnex(): DataDownloadResponse {
         $user = $this->userSession->getUser();
@@ -98,7 +93,7 @@ class PageController extends Controller {
     }
 
 	/**
-	 * get activities using GET request
+	 * Get activities using GET request.
 	 * @NoCSRFRequired
 	 * @NoAdminRequired
 	 */
@@ -116,7 +111,7 @@ class PageController extends Controller {
 	}
 
 	/**
-	 * store or update activity from json body array
+	 * Store or update activity from JSON body array.
 	 * @NoCSRFRequired
 	 * @NoAdminRequired
 	 * @param string|null id - if present
@@ -171,7 +166,7 @@ class PageController extends Controller {
     }
 
 	/**
-     * saves an entire list of activities and returns their new IDs
+     * Saves an entire list of activities and returns their new IDs.
      * @NoCSRFRequired
      * @NoAdminRequired
      */
@@ -208,6 +203,9 @@ class PageController extends Controller {
         }
     }
 
+    /**
+     * Deletes an activity by ID.
+     */
     #[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
@@ -225,6 +223,9 @@ class PageController extends Controller {
         }
     }
 
+    /**
+     * Deletes all activities for the current user.
+     */
 	#[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete-all')]
@@ -242,6 +243,9 @@ class PageController extends Controller {
         }
     }
 
+    /**
+     * Renders the main page of the app, providing initial state data for the frontend and dispatching an event to render the reference sidebar if needed.
+     */
     #[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/')]
@@ -257,6 +261,10 @@ class PageController extends Controller {
 		return new TemplateResponse(Application::APP_ID, 'index');
 	}
 
+    /**
+     * Handles the uploading of an Excel file, validates it, extracts timetable data using the TimetableDataService, and returns the data in the response. 
+     * This is triggered by the frontend when a user uploads their timetable Excel file.
+     */
 	#[NoCSRFRequired]
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/upload-excel')]
@@ -301,6 +309,6 @@ class PageController extends Controller {
 			}
 		}
 
-		return new DataResponse(['error' => 'Failed to move uploaded file to tmp folder'], 500);
+		return new DataResponse(['error' => 'Failed to move uploaded file to tmp folder!'], 500);
 	}
 }

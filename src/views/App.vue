@@ -68,6 +68,11 @@ function handleGoToDownload() {
     openSidebar()
 }
 
+function handleGoToUpload() {
+    activeTab.value = 'data'
+    openSidebar()
+}
+
 </script>
 
 <template>
@@ -78,6 +83,7 @@ function handleGoToDownload() {
                 name="Timetable file upload"
                 :active="activeTab === 'data'"
                 @click="activeTab = 'data'"
+                @goToUpload="activeTab = 'data'"
             >
                 <template #icon>
                     <span class="icon-upload"></span>
@@ -122,10 +128,12 @@ function handleGoToDownload() {
                 :user="loggedInUser"
                 @coursesImported="extractedCourses = []"
                 @goToDownload="handleGoToDownload"
+                @goToUpload="handleGoToUpload"
             />
             <DocumentDownload 
                 v-if="activeTab === 'download'"
                 :user="loggedInUser"
+                @goToView="handleGoToView"
             />
          </NcAppContent>
     </NcContent>

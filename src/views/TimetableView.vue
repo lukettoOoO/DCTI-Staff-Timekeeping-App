@@ -3,7 +3,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 
-const emit = defineEmits(['coursesImported', 'goToDownload'])
+const emit = defineEmits(['coursesImported', 'goToDownload', 'goToUpload'])
 
 	interface Course {
         id?: number | string
@@ -542,6 +542,10 @@ function navigateToDownload() {
     emit('goToDownload')
 }
 
+function navigateToUpload() {
+    emit('goToUpload')
+}
+
 </script>
 
 <template>
@@ -567,6 +571,9 @@ function navigateToDownload() {
                 </button>  
                 <button class="button primary" @click="navigateToDownload" style="font-weight: bold;">
                     Next: Generate Documents &rarr;
+                </button>
+                <button class="button secondary" @click="navigateToUpload" style="font-weight: bold;">
+                    &larr; Back: Upload Timetable
                 </button>              
             </div>
         </div>

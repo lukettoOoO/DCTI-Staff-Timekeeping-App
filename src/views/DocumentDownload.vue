@@ -9,6 +9,8 @@ const props = defineProps({
     }
 })
 
+const emit = defineEmits(['goToView'])
+
 const observations = ref<string[]>([])
 
 function addObservation() {
@@ -34,6 +36,10 @@ async function downloadAnnex() {
 async function downloadMonthlyTimesheet() {
     // to be implemented
 }
+
+function navigateToView() {
+    emit("goToView")
+}
 </script>
 
 <template>
@@ -46,6 +52,9 @@ async function downloadMonthlyTimesheet() {
                     ⓘ <strong>Info:</strong> Download your generated Excel files below. The data is pulled directly from your saved Timetable.
                 </p>
             </div>
+            <button class="button secondary" @click="navigateToView" style="font-weight: bold; white-space: nowrap;" >
+                &larr; Back: Timetable View
+            </button>
         </div>
 
         <div :class="$style.observationsSection">
