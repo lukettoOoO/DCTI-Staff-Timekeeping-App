@@ -1,6 +1,4 @@
 <script setup lang="ts">
-	import NcAppContent from '@nextcloud/vue/components/NcAppContent'
-	import NcContent from '@nextcloud/vue/components/NcContent'
 	import { ref, computed } from 'vue'
 	import axios from '@nextcloud/axios'
 	import { generateOcsUrl, generateUrl } from '@nextcloud/router'
@@ -45,8 +43,9 @@
 
 	const searchQuery = ref<string>('')
 
-	const emit = defineEmits(['goToView', 'fileUploaded']) // emit an event to navigate to the next step (TimetableView)
+	const emit = defineEmits(['goToView', 'fileUploaded']) // emit an event to navigate to the next step (TimetableView) or to notify parent component that file was uploaded and courses data is ready
 
+	// simple toast function to show temporary messages to the user, for ex. after claiming a course or if there's an error
 	function showToast(message: string) {
 		const toast = document.createElement("div");
 		toast.textContent = message;
@@ -82,6 +81,7 @@
 		emit('goToView', { courses: coursesList.value, user: currentUser.value }) // pass the courses data and current logged in user to the next component
 	}
 
+	// helper function to calculate duration in hours based on start and end time strings in format "HH:mm"
 	function calculateDuration(start?: string, end?: string): number {
 		if(!start || !end) return 0
 		const startHour = parseInt(start.split(':')[0] ?? '0', 10)
@@ -89,6 +89,7 @@
 		return Math.max(0, endHour - startHour)
 	}
 
+	// check if a given time interval overlaps with any of the current user's courses, excluding a specific index (used when editing a course to exclude itself from the check)
 	function checkOverlap(day: string, startHour: number, endHour: number, excludeIndex: number = -1): boolean {
 		const myCourses = coursesList.value.filter((c, idx) => isMyCourse(c.staff, currentUser.value) && idx !== excludeIndex)
 
@@ -114,12 +115,13 @@
 		newCourse.value.duration_hours = calculateDuration(newCourse.value.start_time, newCourse.value.end_time)
 	}
 
+	// since the displayed list of courses can be filtered and searched, a way to get the original index of a course in the main coursesList based on its index in the filteredCoursesList is needed
 	function getOriginalIndex(fileredIndex: number): number {
 		const targetCourse = filteredCoursesList.value[fileredIndex]
 		return coursesList.value.findIndex(course => course === targetCourse)
 	}
 		
-	// delete course from the list
+	// delete a course from the list and if it has an id (meaning it was saved in the database), also delete it from the database
 	async function deleteCourse(index: number) {
 		const realIndex = getOriginalIndex(index)
 		if(realIndex !== -1) {
@@ -132,7 +134,7 @@
 				try {
 					await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
 				} catch (error) {
-					console.error("Failed to delete from DB", error)
+					console.error("failed to delete from db", error)
 					alert("Database deletion failed!")
 					return
 				}
@@ -142,6 +144,7 @@
 		}
 	}
 
+	// start editing a course by setting the editingIndex to the course's index and populating the editForm with the course's data
 	function startEdit(index: number) {
 		const realIndex = getOriginalIndex(index)
 		if(realIndex !== -1) {
@@ -151,7 +154,8 @@
 		}
 	}
 	
-	// save edit
+	// save the edited course, updating the coursesList and if the course belongs to the current user, also save it to the database
+	// if after editing the course no longer belongs to the user, delete it from the database if it has an id
 	async function saveEdit() {
 		if(editingIndex.value !== null) {
 			const originalCourse = coursesList.value[editingIndex.value]
@@ -173,9 +177,10 @@
 				}
 			}
 
+			// create an updated course object by merging the original course with the edited fields from the form
 			const updatedCourse = { ...originalCourse, ...editForm.value } as Course
 
-			// if after edit course belongs to current user, asave it to db
+			// if after edit course belongs to current user, save it to db
 			if (isMyCourse(updatedCourse.staff, currentUser.value)) {
 				try {
 					const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), updatedCourse)
@@ -211,7 +216,7 @@
 		editForm.value = {}
 	}
 
-	// add new course to the list
+	// add a new course to the list and if it belongs to the current user, also save it to the database
 	function addCourse() {
 		if (newCourse.value.activity && newCourse.value.staff) {
 			// validate that start time is before end time
@@ -228,52 +233,57 @@
 
 	// claim a course that is unknown or doesn't belong to current logged in staff
 	async function claimCourse(course: Course, index: number) {
-    const realIndex = getOriginalIndex(index)
-    if (realIndex === -1) return
+		const realIndex = getOriginalIndex(index)
+		if (realIndex === -1) return
 
-    // extract hours to verify overlap
-    const startHour = parseInt(course.start_time.split(':')[0] ?? '0', 10)
-    const endHour = parseInt(course.end_time.split(':')[0] ?? '0', 10)
+		// extract hours to verify overlap
+		const startHour = parseInt(course.start_time.split(':')[0] ?? '0', 10)
+		const endHour = parseInt(course.end_time.split(':')[0] ?? '0', 10)
 
-    // check overlap
-    if (checkOverlap(course.day, startHour, endHour, realIndex)) {
-        alert("You cannot claim this activity! It overlaps with a course you already have in your schedule for that day and time.")
-        return
-    }
-
-	try {
-		const courseToSave = {
-			...course,
-			staff: currentUser.value
+		// check overlap
+		if (checkOverlap(course.day, startHour, endHour, realIndex)) {
+			alert("You cannot claim this activity! It overlaps with a course you already have in your schedule for that day and time.")
+			return
 		}
 
-		const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), courseToSave)
-
-		if(response.data && response.data.success) {
-			const target = coursesList.value[realIndex]
-			if (target) {
-				target.staff = currentUser.value
-				target.id = response.data.activity_id
+		try {
+			// merge
+			const courseToSave = {
+				...course,
+				staff: currentUser.value
 			}
-			showToast(`Activity "${course.activity}" was added to your calendar.`);
+
+			const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), courseToSave)
+
+			if(response.data && response.data.success) {
+				const target = coursesList.value[realIndex]
+				if (target) {
+					target.staff = currentUser.value
+					target.id = response.data.activity_id
+				}
+				showToast(`Activity "${course.activity}" was added to your calendar.`);
+			}
+		} catch (e) {
+			console.error("error at claiming: ", e)
+			alert("Could not claim activity!");
 		}
-	} catch (e) {
-		console.error("error at claiming: ", e)
-		alert("Could not claim activity!");
 	}
-}
 
 	function normalizeText(text: string) {
 		// remove accents and convert to lowercase for better name matching
 		return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
 	}
 
+	// function to determine if a course belongs to the current logged-in user by comparing the staff name in the course with the user's display name, 
+	// using some normalization to account for common variations in how names are written in timetables
 	function isMyCourse(staffName: string, fullName: string): boolean {
 		if(!staffName || !fullName) return false
 
 		let cleanStaff = staffName.toLowerCase().trim()
 		const titles = ['prof', 'conf', 'acad', 'drd', 's.l', 's.i', 'ș.l', 'ș.i', 'c.d', 's l', 's i', 'ș l', 'ș i', 'sl', 'si', 'as', 'dr', 'cd']
 		
+		// iteratively remove known titles from the beginning of the staff name to try to get to the core name for better matching, 
+		// since some timetables include titles and some don't, and users might not include them in their display name
 		let changed = true
 		while(changed) {
 			changed = false
@@ -295,9 +305,11 @@
 		const normStaff = normalizeText(cleanStaff)
 		const normUser = normalizeText(fullName)
 
+		// if the staff name has multiple parts, require that the user's display name contains both the last name and the initial of the first name for a match
 		const staffParts = normStaff.replace(/\./g, ' ').split(/\s+/).filter(p => p.length > 0)
 		const userParts = normUser.split(/\s+/).filter(p => p.length > 0)
 
+		// if there are at least 2 parts in the staff name, it's likely in "First Last" format, so check for both last name and first initial in the user's display name for a match to avoid false positives
 		if(staffParts.length >= 2) {
 			const lastName = staffParts[staffParts.length - 1]
 			const initial = staffParts[0]?.[0]
@@ -305,9 +317,11 @@
 			const hasInitialMatch = !!initial && userParts.some(p => p[0] === initial)
 			return hasLastNameMatch && hasInitialMatch
 		}
+		// if the staff name is just one part, check if it's included in the user's display name or vice versa for a match, to account for cases where only the last name is provided in the timetable or when the user's display name is just their last name
 		return normUser.includes(normStaff) || normStaff.includes(normUser)
 	}
 
+	// computed property to get the list of courses filtered based on the search query and the "show only my courses" toggle
 	const filteredCoursesList = computed(() => {
 		let list = coursesList.value
 
@@ -333,6 +347,7 @@
 		return list
 	})
 
+	// returns true when error is an Axios-style HTTP error with response.data, so it is safe to read error.response.data (for ex. error.response.data.error)
 	function hasResponseData(error: unknown): error is { response: { data: { error?: string } } } {
 		return typeof error === 'object'
 			&& error !== null
@@ -342,6 +357,10 @@
 			&& 'data' in ((error as { response: { data?: unknown } }).response)
 	}
 
+	// handles the Excel upload: sends the file to the server, reads returned user and course data, 
+	// normalizes times/types and computes durations, fills `coursesList`, 
+	// auto-assigns non-overlapping courses that match the current user (showing a toast), 
+	// emits `fileUploaded`, and updates `uploadStatus` / logs errors on failure
 	async function submitForm() {
 		if (!fileInput.value?.files?.length) {
 			uploadStatus.value = "Please select a file!"
@@ -350,13 +369,16 @@
 
 		const file = fileInput.value.files[0]
 		
+		// using FormData to send the file in a multipart/form-data POST request to the backend, which allows for easier handling of file uploads on the server side compared to sending the file as base64 or in the request body directly
 		const formData = new FormData()
 		formData.append('file', file!)
 
+		// the backend will return the extracted courses and the detected user from the timetable (if any) in the response, which are then used to populate the coursesList and currentUser in this component, so that the user can review/edit/claim the extracted courses before proceeding to the timetable view
 		try {
 			uploadStatus.value = "Uploading... (this may take a few moments)"
 			const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
 				headers: {
+					// setting the content type to multipart/form-data is important for the backend to correctly parse the incoming file upload request, and using FormData automatically sets the correct content type with the necessary boundary, so it is included here to ensure proper handling of the file upload on the server side
 					'Content-Type': 'multipart/form-data'
 				}
 			})
@@ -370,6 +392,7 @@
 			const rawData = response.data?.data || response.data || {}
 			const extractedData = rawData.courses || []
 
+			// normalize the extracted data: ensure times are in "HH:mm" format, map types to a standard set, calculate duration in hours, and fill the coursesList with the processed data, which will then be displayed in the interactive table for the user to review and edit before saving to their calendar
 			coursesList.value = extractedData.map((course: any) => {
 				let start = '08:00'
 				let end = '10:00'
@@ -417,6 +440,8 @@
 		const myCoursesIndices: number[] = []
         const myCoursesToSave: Course[] = []
 
+		// automatically assign courses that match the current user's name and don't overlap with already assigned courses, 
+		// to save the user some time in claiming their courses, and show a toast with the number of courses that were auto-assigned
         coursesList.value.forEach((c, idx) => {
             if (isMyCourse(c.staff, currentUser.value)) {
                 const startHour = parseInt(c.start_time.split(':')[0] ?? '0', 10)

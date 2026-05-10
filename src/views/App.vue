@@ -12,6 +12,7 @@ import DocumentDownload from './DocumentDownload.vue'
 const activeTab = ref('data')
 const isSidebarHidden = ref(false)
 
+// persist active tab in localStorage so that it remains consistent across page reloads
 watch(activeTab, (newTab) => {
     localStorage.setItem('dcti_active_tab', newTab)
 })
@@ -19,12 +20,14 @@ watch(activeTab, (newTab) => {
 const extractedCourses = ref([]) 
 const loggedInUser = ref('')
 
+// on component mount, check if there's a saved active tab in localStorage and set it
 onMounted(() => {
     const savedTab = localStorage.getItem('dcti_active_tab')
     if (savedTab) {
         activeTab.value = savedTab
     }
 
+    // get the logged-in user's display name from Nextcloud's global OC object
     if (window.OC && window.OC.getCurrentUser) {
         const currentUser = window.OC.getCurrentUser()
         if (currentUser && currentUser.displayName) {
@@ -33,6 +36,7 @@ onMounted(() => {
     }
 })
 
+// functions to handle sidebar visibility
 function hideSidebar() {
     document.body.classList.add('dcti-hide-sidebar');
     isSidebarHidden.value = true;
@@ -51,6 +55,7 @@ function toggleSidebar() {
     }
 }
 
+// handlers for custom events emitted by child components to navigate between views
 function handleGoToView(dataPayload) {
     if (dataPayload && dataPayload.courses) {
         extractedCourses.value = dataPayload.courses
@@ -76,7 +81,9 @@ function handleGoToUpload() {
 </script>
 
 <template>
+    <!-- app content using custom Nextcloud components -->
     <NcContent app-name="dctistafftimekeepingapp">
+        <!-- navigation sidebar -->
         <NcAppNavigation v-show="!isSidebarHidden">
             <NcAppNavigationItem
                 id="nav-data"
@@ -111,6 +118,7 @@ function handleGoToUpload() {
             </NcAppNavigationItem>
         </NcAppNavigation>
 
+        <!-- app content -->
          <NcAppContent>
             <button v-if="isSidebarHidden" class="custom-toggle-btn" @click="toggleSidebar" title="Show Sidebar">
                 ☰

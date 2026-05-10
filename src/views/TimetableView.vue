@@ -137,7 +137,6 @@ function getCardStyle(course: Course) {
     }
 }
 
-
 // create a list only with current logged in user's courses
 const myCourses = computed(() => {
     if(!props.user) return []
@@ -181,6 +180,7 @@ function calculateDuration(start?: string, end?: string): number {
     return Math.max(0, endHour - startHour)
 }
 
+// when start time or end time is changed in the add/edit modal, automatically update the duration of the activity, and ensure that end time is always after start time
 function updateModalDuration() {
     let startH = parseInt(newActivity.value.start_time?.split(':')[0] ?? '0', 10)
     let endH = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
@@ -193,6 +193,7 @@ function updateModalDuration() {
     newActivity.value.duration_hours = endH - startH
 }
 
+// when user clicks on an empty slot in the calendar, open the add activity modal with the day and start time pre-filled based on the clicked slot, and end time defaulting to one hour later, which provides a convenient way for users to quickly add activities directly from the calendar view
 function openAddModal(day: string, time: string) {
     const existingCourse = getCourseAtSlot(day, time)
     if(existingCourse) {
@@ -334,7 +335,7 @@ async function initializeCourses() {
 
                 if (checkOverlap(ec.day, startHour, endHour)) {
                     skippedCount++
-                    console.warn(`Sărit peste cursul din Excel (suprapunere): ${ec.activity} - ${ec.day} ${ec.start_time}`)
+                    console.warn(`Skipped activity (overlapping): ${ec.activity} - ${ec.day} ${ec.start_time}`)
                     continue
                 }
 
@@ -360,13 +361,13 @@ async function initializeCourses() {
 
 // when page is loaded, initialize the calendar with the courses of the logged in user
 onMounted(() => {
-    initializeCourses()
-})
+        initializeCourses()
+    })
 
 // if user changes (logs out and another logs in), courses are being updated
 watch(() => props.user, () => {
-    initializeCourses()
-})
+        initializeCourses()
+    })
 
 function getCourseAtSlot(day: string, time: string) {
     return localCourses.value.find((course: Course) => course.day === day && course.start_time === time)

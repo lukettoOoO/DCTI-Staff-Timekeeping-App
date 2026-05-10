@@ -86,7 +86,6 @@ class DocumentDataService {
         $sheet->getStyle('K7')->getFont()->setBold(true);
         $sheet->getStyle('K7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->mergeCells('K9:K22');
-        $sheet->setCellValue('K9', '***'); // to be changed
         $sheet->getStyle('K9')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         // days of week

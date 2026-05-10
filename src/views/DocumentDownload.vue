@@ -21,15 +21,22 @@ function removeObservation(index: number) {
     observations.value.splice(index, 1)
 }
 
+// function to handle annex download, sending the observations as query parameters if they exist
+// it generates a URL like: /apps/dctistafftimekeepingapp/download/annex?observations=["obs1","obs2"]
+// the backend (DocumentDataService) can then parse the observations from the query parameters and include them in the generated document
 async function downloadAnnex() {
+    // filter out empty observations
     const validObs = observations.value.filter(obs => obs.trim() !== '')
 
+    // using Nextcloud's generateUrl to create the download URL for the annex, including observations as query parameters if they exist
+    // if URL would have been hardcoded, the app could break if Nextcloud is installed in a subdirectory or if the app's route changes, so generateUrl ensures it always points to the correct endpoint
     let downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/annex')
 
     if(validObs.length > 0) {
         downloadUrl += '?observations=' + encodeURIComponent(JSON.stringify(validObs))
     }
 
+    // trigger the download by navigating to the generated URL
     window.location.href = downloadUrl
 }
 
@@ -64,6 +71,7 @@ function navigateToView() {
             </p>
 
             <div v-for="(obs, index) in observations" :key="index" :class="$style.observationItem">
+                <!-- v-model is used for two-way data binding between the input and the observations array -->
                 <input 
                     type="text" 
                     v-model="observations[index]" 
