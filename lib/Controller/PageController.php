@@ -164,7 +164,8 @@ class PageController extends Controller {
                 'end_time' => $end_time,
                 'duration_hours' => (float)($body['duration_hours'] ?? 1),
                 'week_key' => $body['week_key'] ?? null,
-                'edit_scope' => $body['edit_scope'] ?? 'current'
+                'edit_scope' => $body['edit_scope'] ?? 'current',
+                'parent_activity_id' => isset($body['parent_activity_id']) ? (int)$body['parent_activity_id'] : null
             ];
             $savedActivity = $this->activityService->saveActivity($userId, $courseData);
             return new DataResponse([
@@ -208,7 +209,8 @@ class PageController extends Controller {
                     'start_time' => $course['start_time'] ?? '',
                     'end_time' => $course['end_time'] ?? '',
                     'duration_hours' => (float)($course['duration_hours'] ?? 1),
-                    'week_key' => $course['week_key'] ?? null
+                    'week_key' => $course['week_key'] ?? null,
+                    'parent_activity_id' => isset($course['parent_activity_id']) ? (int)$course['parent_activity_id'] : null
                 ];
                 $savedActivity = $this->activityService->saveActivity($userId, $courseData);
                 $savedIds[$index] = $savedActivity->getId();

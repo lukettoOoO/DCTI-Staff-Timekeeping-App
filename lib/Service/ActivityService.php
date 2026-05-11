@@ -39,7 +39,8 @@ class ActivityService {
                 'start_time' => $activity->getStartTime(),
                 'end_time' => $activity->getEndTime(),
                 'duration_hours' => $activity->getDurationHours(),
-                'week_key' => $activity->getWeekKey()
+                'week_key' => $activity->getWeekKey(),
+                'parent_activity_id' => $activity->getParentActivityId()
             ];
         }
         return $result;
@@ -103,6 +104,10 @@ class ActivityService {
         if (!$preserveWeekKey) {
             $activity->setWeekKey($courseData['week_key'] ?? null);
         }
+        
+        if (array_key_exists('parent_activity_id', $courseData)) {
+            $activity->setParentActivityId($courseData['parent_activity_id']);
+        }
     }
 
     /** Deletion of a single activity.
@@ -148,18 +153,27 @@ class ActivityService {
         $activities = $this->mapper->findAllForUser($userId);
         $matchingActivities = [];
 
+        $refParentId = $referenceActivity->getParentActivityId();
+
         foreach ($activities as $activity) {
-            if (
-                $activity->getActivityName() === $referenceActivity->getActivityName()
-                && $activity->getType() === $referenceActivity->getType()
-                && $activity->getLocation() === $referenceActivity->getLocation()
-                && $activity->getStaff() === $referenceActivity->getStaff()
-                && $activity->getDay() === $referenceActivity->getDay()
-                && $activity->getStartTime() === $referenceActivity->getStartTime()
-                && $activity->getEndTime() === $referenceActivity->getEndTime()
-                && (float)$activity->getDurationHours() === (float)$referenceActivity->getDurationHours()
-            ) {
+            if ($refParentId !== null && $activity->getParentActivityId() === $refParentId) {
                 $matchingActivities[] = $activity;
+                continue;
+            }
+
+            if ($refParentId === null) {
+                if (
+                    $activity->getActivityName() === $referenceActivity->getActivityName()
+                    && $activity->getType() === $referenceActivity->getType()
+                    && $activity->getLocation() === $referenceActivity->getLocation()
+                    && $activity->getStaff() === $referenceActivity->getStaff()
+                    && $activity->getDay() === $referenceActivity->getDay()
+                    && $activity->getStartTime() === $referenceActivity->getStartTime()
+                    && $activity->getEndTime() === $referenceActivity->getEndTime()
+                    && (float)$activity->getDurationHours() === (float)$referenceActivity->getDurationHours()
+                ) {
+                    $matchingActivities[] = $activity;
+                }
             }
         }
 

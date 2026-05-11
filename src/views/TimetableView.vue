@@ -20,6 +20,7 @@ const emit = defineEmits([
 		end_time: string
 		duration_hours: number
 		week_key?: string
+        parent_activity_id?: number
 	}
 
 const props = defineProps({
@@ -229,12 +230,13 @@ async function fetchCoursesFromDB() {
                     yearsSpan.push(y)
                 }
                 for (const ua of universalActivities) {
+                    const groupId = Math.floor(Math.random() * 1000000000)
                     for (const year of yearsSpan) {
                         for (let month = 0; month < 12; month++) {
                             const weeksCount = getWeeksForMonth(year, month).length
                             for (let w = 0; w < weeksCount; w++) {
                                 const weekKey = getWeekKey(year, month, w)
-                                coursesToBulkSave.push({ ...ua, id: undefined, week_key: weekKey })
+                                coursesToBulkSave.push({ ...ua, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
                             }
                         }
                     }
@@ -370,6 +372,7 @@ const showAddModal = ref(false)
 const editingCourse = ref<Course | null>(null) // keeping track of the course being edited
 const showEditScopeModal = ref(false)
 const selectedEditScope = ref<'current' | 'all'>('current')
+const isFromDragOrResize = ref(false)
 const newActivity = ref<Partial<Course>>({
     activity: '',
     type: 'Curs',
@@ -463,14 +466,15 @@ function openEditModal(course: Course) {
 
 function checkOverlap(day: string, startHour: number, endHour: number, excludeCourse: Course | null = null, targetWeekKey?: string): boolean {
     const weekToCheck = targetWeekKey || getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
-    const coursesOnDay = localCourses.value.filter(c => c.day === day && c !== excludeCourse && (c.week_key === weekToCheck || !c.week_key))
     
-    for (const c of coursesOnDay) {
-        const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
-        const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
-        
-        if (startHour < cEnd && endHour > cStart) {
-            return true
+    for (const c of localCourses.value) {
+        if (c.day === day && c !== excludeCourse && (c.week_key === weekToCheck || !c.week_key)) {
+            const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+            const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+            
+            if (startHour < cEnd && endHour > cStart) {
+                return true
+            }
         }
     }
     return false
@@ -506,13 +510,14 @@ async function persistActivity() {
             for (let y = baseYear - 2; y <= baseYear + 2; y++) {
                 yearsSpan.push(y)
             }
+            const groupId = Math.floor(Math.random() * 1000000000)
             
             for (const year of yearsSpan) {
                 for (let month = 0; month < 12; month++) {
                     const weeksCount = getWeeksForMonth(year, month).length
                     for (let w = 0; w < weeksCount; w++) {
                         const weekKey = getWeekKey(year, month, w)
-                        coursesToBulkSave.push({ ...newActivity.value, id: undefined, week_key: weekKey } as Course)
+                        coursesToBulkSave.push({ ...newActivity.value, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
                     }
                 }
             }
@@ -542,6 +547,7 @@ async function persistActivity() {
         showAddModal.value = false
         showEditScopeModal.value = false
         editingCourse.value = null
+        isFromDragOrResize.value = false
     } catch (error: any) {
         const msg = error.response?.data?.error || error.message || 'Unknown error'
         alert('Could not save the activity in the database. Error: ' + msg)
@@ -551,6 +557,7 @@ async function persistActivity() {
 
 async function saveManualActivity() {
     showAddModal.value = false
+    isFromDragOrResize.value = false
     showEditScopeModal.value = true
 }
 
@@ -561,7 +568,13 @@ async function confirmEditScope(scope: 'current' | 'all') {
 
 function cancelEditScope() {
     showEditScopeModal.value = false
-    showAddModal.value = true
+    if (isFromDragOrResize.value) {
+        isFromDragOrResize.value = false
+        editingCourse.value = null
+        fetchCoursesFromDB() // revert UI changes from drag/resize
+    } else {
+        showAddModal.value = true
+    }
 }
 
 async function deleteCourse(courseToDelete: Course, event: Event) {
@@ -614,6 +627,7 @@ async function initializeCourses() {
         for(const ec of myExcelCourses) {
             const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
             const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
+            const groupId = Math.floor(Math.random() * 1000000000)
 
             for (const year of yearsSpan) {
                 for (let month = 0; month < 12; month++) {
@@ -635,7 +649,7 @@ async function initializeCourses() {
                             if (checkOverlap(ec.day, startHour, endHour, null, weekKey)) {
                                 skippedCount++
                             } else {
-                                const payload = { ...ec, week_key: weekKey }
+                                const payload = { ...ec, week_key: weekKey, parent_activity_id: groupId }
                                 coursesToBulkSave.push(payload)
                                 // Add to local immediately to prevent intra-bulk overlapping
                                 localCourses.value.push({ ...payload, id: 'temp-' + Math.random() })
@@ -678,13 +692,19 @@ watch(() => props.user, () => {
         initializeCourses()
     })
 
-function getCourseAtSlot(day: string, time: string) {
+const currentWeekCoursesMap = computed(() => {
     const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
-    return localCourses.value.find((course: Course) => 
-        course.day === day && 
-        course.start_time === time && 
-        (course.week_key === currentWeekKey || !course.week_key)
-    )
+    const map = new Map<string, Course>()
+    for (const course of localCourses.value) {
+        if (course.week_key === currentWeekKey || !course.week_key) {
+            map.set(`${course.day}_${course.start_time}`, course)
+        }
+    }
+    return map
+})
+
+function getCourseAtSlot(day: string, time: string) {
+    return currentWeekCoursesMap.value.get(`${day}_${time}`)
 }
 
 function openGenericAddModal() {
@@ -730,15 +750,11 @@ async function onDrop(event: DragEvent, newDay: string, newTime: string) {
     course.day = newDay
     course.start_time = newTime
     course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
-    course.week_key = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
 
-    try {
-        // update database
-        await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
-    } catch (error: any) {
-        const msg = error.response?.data?.error || error.message || 'Unknown error'
-        alert('Could not update the activity. Error: ' + msg)
-    }
+    editingCourse.value = course
+    newActivity.value = { ...course }
+    isFromDragOrResize.value = true
+    showEditScopeModal.value = true
 
     draggedCourse.value = null;
 }
@@ -828,15 +844,11 @@ async function onMouseUp(event: MouseEvent) {
     const startHourNum = parseInt(course.start_time.split(':')[0] || '0', 10)
     const endHourNum = startHourNum + (course.duration_hours || 1)
     course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
-    course.week_key = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
 
-    try {
-        // save to database
-        await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
-    } catch (error: any) {
-        const msg = error.response?.data?.error || error.message || 'Unknown error'
-        alert('Could not update the activity. Error: ' + msg)
-    }
+    editingCourse.value = course
+    newActivity.value = { ...course }
+    isFromDragOrResize.value = true
+    showEditScopeModal.value = true
     
     resizingCourse.value = null
     
@@ -975,7 +987,7 @@ function navigateToUpload() {
                     <tr v-for="time in timeSlots" :key="time">
                         <td :class="$style.timeLabel">{{ time }}</td>
                         <!-- for each day at current time slot, display a cell-->
-                         <td 
+                        <td 
                             v-for="day in calendarDays" 
                             :key="day.key" 
                             :class="[$style.calendarCell, hoveredCell === day.key + time ? $style.calendarCellHovered : '']"
@@ -985,35 +997,38 @@ function navigateToUpload() {
                             @dragenter.prevent="hoveredCell = day.key + time"
                             @dragover.prevent
                             @drop="onDrop($event, day.key, time); hoveredCell = null"
-                         >
+                        >
                             
                             <!-- if there is an activity at this time slot, display it -->
-                             <div 
-                                v-if="getCourseAtSlot(day.key, time)" 
-                                :class="$style.courseCard"
-                                :style="getCardStyle(getCourseAtSlot(day.key, time)!)"
-                                draggable="true"
-                                @dragstart="onDragStart($event, getCourseAtSlot(day.key, time)!); hoveredCell = null"
-                                @dragend="handleDragEnd"
-                                @click.stop="handleCourseClick(getCourseAtSlot(day.key, time)!)"
-                             >
-                                <div
-                                    :class="$style.resizeHandleTop"
-                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day.key, time)!, $event, 'top')"
-                                ></div>
-                                <span :class="$style.deleteBtn" @click="deleteCourse(getCourseAtSlot(day.key, time)!, $event)">✖</span>
-                                <strong>{{ getCourseAtSlot(day.key, time)?.activity }}</strong>
-                                <span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
-                                    ⏲ {{ formatHour(getCourseAtSlot(day.key, time)?.start_time) }} - {{ formatHour(getCourseAtSlot(day.key, time)?.end_time) }}
-                                </span>
-                                <span>{{ getActivityTypeLabel(getCourseAtSlot(day.key, time)?.type ?? '') }}</span>
-                                <span style="font-size: 10px; color: #a1a1a1;">{{ getCourseAtSlot(day.key, time)?.location }}</span>
+                             <template v-for="course in [getCourseAtSlot(day.key, time)]" :key="day.key + time + 'wrapper'">
+                                 <div 
+                                    v-if="course" 
+                                    :class="$style.courseCard"
+                                    :style="getCardStyle(course)"
+                                    draggable="true"
+                                    @mouseenter="hoveredCell = day.key + time"
+                                    @dragstart="onDragStart($event, course); hoveredCell = null"
+                                    @dragend="handleDragEnd"
+                                    @click.stop="handleCourseClick(course)"
+                                    >
+                                    <div
+                                        :class="$style.resizeHandleTop"
+                                        @mousedown.prevent.stop="initResize(course, $event, 'top')"
+                                    ></div>
+                                    <span :class="$style.deleteBtn" @click="deleteCourse(course, $event)">✖</span>
+                                    <strong>{{ course.activity }}</strong>
+                                    <span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
+                                        ⏲ {{ formatHour(course.start_time) }} - {{ formatHour(course.end_time) }}
+                                    </span>
+                                    <span>{{ getActivityTypeLabel(course.type ?? '') }}</span>
+                                    <span style="font-size: 10px; color: #a1a1a1;">{{ course.location }}</span>
 
-                                <div
-                                    :class="$style.resizeHandle"
-                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day.key, time)!, $event, 'bottom')"
-                                ></div>
-                             </div>
+                                    <div
+                                        :class="$style.resizeHandle"
+                                        @mousedown.prevent.stop="initResize(course, $event, 'bottom')"
+                                    ></div>
+                                 </div>
+                             </template>
 
                          </td>
                     </tr>
@@ -1254,12 +1269,25 @@ function navigateToUpload() {
     background-color: #27272e;
     padding: 0;
     cursor: pointer;
-    transition: box-shadow 0.2s ease;
+    transition: box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
+.calendarCell {
+    height: 80px;
+    position: relative;
+    background-color: #27272e;
+    padding: 0;
+    cursor: pointer;
+    transition: background-color 0.15s ease, outline 0.15s ease;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+}
+
+.calendarCell:hover,
 .calendarCellHovered {
-    box-shadow: inset 0 0 0 2px var(--color-primary, #0082c9); 
     background-color: #2c2c35;
+    outline: 2px solid #0082c9;
+    outline-offset: -2px;
 }
 
 .courseCard {
