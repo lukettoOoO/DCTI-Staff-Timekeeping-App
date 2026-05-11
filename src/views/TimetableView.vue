@@ -3,7 +3,14 @@ import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 
-const emit = defineEmits(['coursesImported', 'goToDownload', 'goToUpload'])
+const emit = defineEmits([
+    'coursesImported',
+    'goToDownload',
+    'goToUpload',
+    'update:selectedMonth',
+    'update:selectedYear',
+    'update:selectedWeekIndex'
+])
 
 	interface Course {
         id?: number | string
@@ -25,8 +32,30 @@ const props = defineProps({
     user: {
         type: String,
         default: ''
+    },
+    selectedMonth: {
+        type: Number,
+        default: 0
+    },
+    selectedYear: {
+        type: Number,
+        default: 0
+    },
+    selectedWeekIndex: {
+        type: Number,
+        default: 0
     }
 })
+
+const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+]
+
+const monthShortNames = [
+    'jan.', 'feb.', 'mar.', 'apr.', 'may', 'jun.',
+    'jul.', 'aug.', 'sep.', 'oct.', 'nov.', 'dec.'
+]
 
 const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const timeSlots = [
@@ -34,6 +63,154 @@ const timeSlots = [
     '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
     '20:00', '21:00'
 ]
+
+function addDays(date: Date, days: number) {
+    const nextDate = new Date(date)
+    nextDate.setDate(nextDate.getDate() + days)
+    return nextDate
+}
+
+function startOfWeek(date: Date) {
+    const weekStart = new Date(date)
+    const dayIndex = weekStart.getDay()
+    const offset = dayIndex === 0 ? -6 : 1 - dayIndex
+    weekStart.setDate(weekStart.getDate() + offset)
+    weekStart.setHours(0, 0, 0, 0)
+    return weekStart
+}
+
+function formatShortDate(date: Date) {
+    return `${date.getDate()} ${monthShortNames[date.getMonth()] ?? ''}`.trim()
+}
+
+function formatLongDate(date: Date) {
+    return `${date.getDate()} ${monthNames[date.getMonth()] ?? ''} ${date.getFullYear()}`.trim()
+}
+
+function getWeeksForMonth(year: number, month: number) {
+    const normalizedYear = Number.isFinite(year) ? year : new Date().getFullYear()
+    const normalizedMonth = Math.min(11, Math.max(0, month))
+    const firstDayOfMonth = new Date(normalizedYear, normalizedMonth, 1)
+    const lastDayOfMonth = new Date(normalizedYear, normalizedMonth + 1, 0)
+    const weeks = []
+
+    let currentStart = startOfWeek(firstDayOfMonth)
+    while (currentStart <= lastDayOfMonth) {
+        const currentEnd = addDays(currentStart, 6)
+        weeks.push({
+            start: currentStart,
+            end: currentEnd,
+            label: `${formatShortDate(currentStart)} - ${formatShortDate(currentEnd)}`
+        })
+        currentStart = addDays(currentStart, 7)
+    }
+
+    return weeks
+}
+
+const weekOptions = computed(() => getWeeksForMonth(props.selectedYear, props.selectedMonth))
+
+const safeSelectedWeekIndex = computed(() => {
+    if (weekOptions.value.length === 0) {
+        return 0
+    }
+
+    return Math.min(Math.max(props.selectedWeekIndex, 0), weekOptions.value.length - 1)
+})
+
+const selectedWeek = computed(() => weekOptions.value[safeSelectedWeekIndex.value] ?? null)
+
+const calendarDays = computed(() => {
+    if (!selectedWeek.value) {
+        return daysOfWeek.map((dayName) => ({
+            key: dayName,
+            name: dayName,
+            dateLabel: ''
+        }))
+    }
+
+    return daysOfWeek.map((dayName, index) => {
+        const date = addDays(selectedWeek.value!.start, index)
+
+        return {
+            key: dayName,
+            name: dayName,
+            dateLabel: formatShortDate(date),
+            fullDateLabel: formatLongDate(date)
+        }
+    })
+})
+
+const monthOptions = computed(() => monthNames.map((label, index) => ({ label, value: index })))
+
+const yearOptions = computed(() => {
+    const currentYear = new Date().getFullYear()
+    const baseYear = props.selectedYear || currentYear
+    const years = new Set<number>()
+
+    for (let year = baseYear - 2; year <= baseYear + 2; year++) {
+        years.add(year)
+    }
+
+    years.add(currentYear)
+    years.add(props.selectedYear)
+
+    return Array.from(years).sort((left, right) => left - right)
+})
+
+function handleMonthChange(event: Event) {
+    const target = event.target as HTMLSelectElement | null
+    const nextMonth = Number.parseInt(target?.value ?? '', 10)
+
+    if (!Number.isNaN(nextMonth)) {
+        emit('update:selectedMonth', nextMonth)
+        emit('update:selectedWeekIndex', 0)
+    }
+}
+
+function handleYearChange(event: Event) {
+    const target = event.target as HTMLSelectElement | null
+    const nextYear = Number.parseInt(target?.value ?? '', 10)
+
+    if (!Number.isNaN(nextYear)) {
+        emit('update:selectedYear', nextYear)
+        emit('update:selectedWeekIndex', 0)
+    }
+}
+
+function handleWeekChange(event: Event) {
+    const target = event.target as HTMLSelectElement | null
+    const nextWeekIndex = Number.parseInt(target?.value ?? '', 10)
+
+    if (!Number.isNaN(nextWeekIndex)) {
+        emit('update:selectedWeekIndex', nextWeekIndex)
+    }
+}
+
+function shiftWeek(direction: number) {
+    if (weekOptions.value.length === 0) {
+        return
+    }
+
+    const nextIndex = Math.min(
+        Math.max(safeSelectedWeekIndex.value + direction, 0),
+        weekOptions.value.length - 1
+    )
+
+    if (nextIndex !== safeSelectedWeekIndex.value) {
+        emit('update:selectedWeekIndex', nextIndex)
+    }
+}
+
+watch(weekOptions, (weeks) => {
+    if (weeks.length === 0) {
+        return
+    }
+
+    if (props.selectedWeekIndex > weeks.length - 1) {
+        emit('update:selectedWeekIndex', weeks.length - 1)
+    }
+})
 
 async function fetchCoursesFromDB() {
     if(!props.user) return
@@ -157,9 +334,11 @@ const availableHours = [
 
 const showAddModal = ref(false)
 const editingCourse = ref<Course | null>(null) // keeping track of the course being edited
+const showEditScopeModal = ref(false)
+const selectedEditScope = ref<'current' | 'all'>('current')
 const newActivity = ref<Partial<Course>>({
     activity: '',
-    type: 'Alte activități',
+    type: 'Curs',
     location: '',
     day: 'Monday',
     start_time: '08:00',
@@ -172,6 +351,29 @@ const activityTypes = [
     'Concediu medical', 'Concediu fără salariu', 'Concediu creștere copil',
     'Concediu de maternitate', 'Absențe nemotivate'
 ]
+
+const activityTypeLabels: Record<string, string> = {
+    'Curs': 'Curs',
+    'Seminar': 'Seminar',
+    'Laborator': 'Laborator',
+    'Proiect': 'Proiect',
+    'cap. A II': 'Cap. A II',
+    'cap. B': 'Cap. B',
+    'cap. C': 'Cap. C',
+    'Deplasare internă': 'Deplasare internă',
+    'Deplasare externă': 'Deplasare externă',
+    'Nu se aplică': 'Nu se aplică',
+    'Concediu de odihnă': 'Concediu de odihnă',
+    'Concediu medical': 'Concediu medical',
+    'Concediu fără salariu': 'Concediu fără salariu',
+    'Concediu creștere copil': 'Concediu creștere copil',
+    'Concediu de maternitate': 'Concediu de maternitate',
+    'Absențe nemotivate': 'Absențe nemotivate',
+}
+
+function getActivityTypeLabel(type: string) {
+    return activityTypeLabels[type] ?? type
+}
 
 function calculateDuration(start?: string, end?: string): number {
     if(!start || !end) return 0
@@ -220,6 +422,7 @@ function openAddModal(day: string, time: string) {
 // when clicking on an existing activity, open the modal with the details of that activity for editing
 function openEditModal(course: Course) {
     editingCourse.value = course
+    selectedEditScope.value = 'current'
     newActivity.value = { ...course }
     showAddModal.value = true
 }
@@ -238,47 +441,72 @@ function checkOverlap(day: string, startHour: number, endHour: number, excludeCo
     return false
 }
 
-async function saveManualActivity() {
-    if(newActivity.value.activity && newActivity.value.type && newActivity.value.start_time && newActivity.value.end_time) {
+async function persistActivity() {
+    if(!newActivity.value.activity || !newActivity.value.type || !newActivity.value.start_time || !newActivity.value.end_time) {
+        alert('Please fill in the activity name, type, and time.')
+        return
+    }
+
+    const startHour = parseInt(newActivity.value.start_time.split(':')[0] ?? '0', 10)
+    const endHour = parseInt(newActivity.value.end_time.split(':')[0] ?? '0', 10)
+
+    if (startHour >= endHour) {
+        alert('The end time must be after the start time.')
+        return
+    }
+
+    if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
+        alert('This activity overlaps with an existing one on the selected day.')
+        return
+    }
+
+    try {
+        const payload = {
+            ...newActivity.value,
+            edit_scope: selectedEditScope.value,
+        }
+
+        const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), payload)
         
-        const startHour = parseInt(newActivity.value.start_time.split(':')[0] ?? '0', 10)
-        const endHour = parseInt(newActivity.value.end_time.split(':')[0] ?? '0', 10)
-
-        if (startHour >= endHour) {
-            alert('The end time must be after the start time.')
-            return
-        }
-
-        if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
-            alert('This activity overlaps with an existing one on the selected day.')
-            return
-        }
-
-        try {
-            const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), newActivity.value)
-            
-            if (response.data && response.data.success) {
-                if (!editingCourse.value) {
-                    newActivity.value.id = response.data.activity_id
-                    localCourses.value.push({ ...newActivity.value } as Course)
-                } else {
-                    const index = localCourses.value.findIndex(c => c === editingCourse.value)
-                    if(index !== -1) {
-                        localCourses.value[index] = { ...newActivity.value } as Course
-                    }
+        if (response.data && response.data.success) {
+            if (!editingCourse.value) {
+                newActivity.value.id = response.data.activity_id
+                localCourses.value.push({ ...newActivity.value } as Course)
+            } else {
+                const index = localCourses.value.findIndex(c => c === editingCourse.value)
+                if(index !== -1) {
+                    localCourses.value[index] = { ...newActivity.value } as Course
                 }
             }
-
-            showAddModal.value = false
-            editingCourse.value = null
-        } catch (error) {
-            alert("Could not save the activity in Database!")
-            console.error(error)
         }
 
-    } else {
-        alert('Please fill in Activity Name, Type, and Time!')
+        showAddModal.value = false
+        showEditScopeModal.value = false
+        editingCourse.value = null
+    } catch (error) {
+        alert('Could not save the activity in the database.')
+        console.error(error)
     }
+}
+
+async function saveManualActivity() {
+    if (editingCourse.value) {
+        showAddModal.value = false
+        showEditScopeModal.value = true
+        return
+    }
+
+    await persistActivity()
+}
+
+async function confirmEditScope(scope: 'current' | 'all') {
+    selectedEditScope.value = scope
+    await persistActivity()
+}
+
+function cancelEditScope() {
+    showEditScopeModal.value = false
+    showAddModal.value = true
 }
 
 async function deleteCourse(courseToDelete: Course, event: Event) {
@@ -579,13 +807,69 @@ function navigateToUpload() {
             </div>
         </div>
 
+        <div :class="$style.periodBar">
+            <div :class="$style.periodGroup">
+                <label :class="$style.periodLabel">Month</label>
+                <select :class="$style.periodSelect" :value="props.selectedMonth" @change="handleMonthChange">
+                    <option v-for="option in monthOptions" :key="option.value" :value="option.value">
+                        {{ option.label }}
+                    </option>
+                </select>
+            </div>
+
+            <div :class="$style.periodGroup">
+                <label :class="$style.periodLabel">Year</label>
+                <select :class="$style.periodSelect" :value="props.selectedYear" @change="handleYearChange">
+                    <option v-for="year in yearOptions" :key="year" :value="year">
+                        {{ year }}
+                    </option>
+                </select>
+            </div>
+
+            <div :class="$style.periodGroup">
+                <label :class="$style.periodLabel">Week</label>
+                <select :class="$style.periodSelect" :value="safeSelectedWeekIndex" @change="handleWeekChange">
+                    <option v-for="(week, index) in weekOptions" :key="week.label + index" :value="index">
+                        Week {{ index + 1 }}: {{ week.label }}
+                    </option>
+                </select>
+            </div>
+
+            <div :class="$style.weekNavigation">
+                <button
+                    class="button"
+                    :class="$style.weekNavButton"
+                    type="button"
+                    :disabled="safeSelectedWeekIndex === 0"
+                    @click="shiftWeek(-1)"
+                >
+                    &larr; Prev week
+                </button>
+                <button
+                    class="button"
+                    :class="$style.weekNavButton"
+                    type="button"
+                    :disabled="safeSelectedWeekIndex >= weekOptions.length - 1"
+                    @click="shiftWeek(1)"
+                >
+                    Next week &rarr;
+                </button>
+            </div>
+
+            <div :class="$style.periodSummary">
+                <strong>{{ monthNames[props.selectedMonth] }} {{ props.selectedYear }}</strong>
+                <span v-if="selectedWeek">Week {{ safeSelectedWeekIndex + 1 }}: {{ selectedWeek.label }}</span>
+            </div>
+        </div>
+
         <div :class="$style.gridWrapper">
             <table :class="$style.calendarTable">
                 <thead>
                     <tr>
                         <th :class="$style.timeColumn">Hour \ Day</th>
-                        <th v-for="day in daysOfWeek" :key="day" :class="$style.dayColumn">
-                            {{ day }}
+                        <th v-for="day in calendarDays" :key="day.key" :class="$style.dayColumn">
+                            <div>{{ day.name }}</div>
+                            <div :class="$style.dayDate">{{ day.dateLabel }}</div>
                         </th>
                     </tr>
                 </thead>
@@ -594,42 +878,42 @@ function navigateToUpload() {
                         <td :class="$style.timeLabel">{{ time }}</td>
                         <!-- for each day at current time slot, display a cell-->
                          <td 
-                            v-for="day in daysOfWeek" 
-                            :key="day" 
-                            :class="[$style.calendarCell, hoveredCell === day + time ? $style.calendarCellHovered : '']"
-                            @click="openAddModal(day, time)"
-                            @mouseenter="hoveredCell = day + time"
+                            v-for="day in calendarDays" 
+                            :key="day.key" 
+                            :class="[$style.calendarCell, hoveredCell === day.key + time ? $style.calendarCellHovered : '']"
+                            @click="openAddModal(day.key, time)"
+                            @mouseenter="hoveredCell = day.key + time"
                             @mouseleave="hoveredCell = null"
-                            @dragenter.prevent="hoveredCell = day + time"
+                            @dragenter.prevent="hoveredCell = day.key + time"
                             @dragover.prevent
-                            @drop="onDrop($event, day, time); hoveredCell = null"
+                            @drop="onDrop($event, day.key, time); hoveredCell = null"
                          >
                             
                             <!-- if there is an activity at this time slot, display it -->
                              <div 
-                                v-if="getCourseAtSlot(day, time)" 
+                                v-if="getCourseAtSlot(day.key, time)" 
                                 :class="$style.courseCard"
-                                :style="getCardStyle(getCourseAtSlot(day, time)!)"
+                                :style="getCardStyle(getCourseAtSlot(day.key, time)!)"
                                 draggable="true"
-                                @dragstart="onDragStart($event, getCourseAtSlot(day, time)!); hoveredCell = null"
+                                @dragstart="onDragStart($event, getCourseAtSlot(day.key, time)!); hoveredCell = null"
                                 @dragend="handleDragEnd"
-                                @click.stop="handleCourseClick(getCourseAtSlot(day, time)!)"
+                                @click.stop="handleCourseClick(getCourseAtSlot(day.key, time)!)"
                              >
                                 <div
                                     :class="$style.resizeHandleTop"
-                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day, time)!, $event, 'top')"
+                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day.key, time)!, $event, 'top')"
                                 ></div>
-                                <span :class="$style.deleteBtn" @click="deleteCourse(getCourseAtSlot(day, time)!, $event)">✖</span>
-                                <strong>{{ getCourseAtSlot(day, time)?.activity }}</strong>
+                                <span :class="$style.deleteBtn" @click="deleteCourse(getCourseAtSlot(day.key, time)!, $event)">✖</span>
+                                <strong>{{ getCourseAtSlot(day.key, time)?.activity }}</strong>
                                 <span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
-                                    ⏲ {{ formatHour(getCourseAtSlot(day, time)?.start_time) }} - {{ formatHour(getCourseAtSlot(day, time)?.end_time) }}
+                                    ⏲ {{ formatHour(getCourseAtSlot(day.key, time)?.start_time) }} - {{ formatHour(getCourseAtSlot(day.key, time)?.end_time) }}
                                 </span>
-                                <span>{{ getCourseAtSlot(day, time)?.type }}</span>
-                                <span style="font-size: 10px; color: #a1a1a1;">{{ getCourseAtSlot(day, time)?.location }}</span>
+                                <span>{{ getActivityTypeLabel(getCourseAtSlot(day.key, time)?.type ?? '') }}</span>
+                                <span style="font-size: 10px; color: #a1a1a1;">{{ getCourseAtSlot(day.key, time)?.location }}</span>
 
                                 <div
                                     :class="$style.resizeHandle"
-                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day, time)!, $event, 'bottom')"
+                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day.key, time)!, $event, 'bottom')"
                                 ></div>
                              </div>
 
@@ -644,7 +928,7 @@ function navigateToUpload() {
                 
                 <div :class="$style.inputGroup">
                     <label>Activity Name:</label>
-                    <input type="text" v-model="newActivity.activity" placeholder="e.g. Consultații" />
+                    <input type="text" v-model="newActivity.activity" placeholder="e.g. Consultation hours" />
                 </div>
 
                 <div :class="$style.inputGroup">
@@ -655,7 +939,7 @@ function navigateToUpload() {
                 <div :class="$style.inputGroup">
                     <label>Activity Type:</label>
                     <select v-model="newActivity.type">
-                        <option v-for="t in activityTypes" :key="t" :value="t">{{ t }}</option>
+                        <option v-for="t in activityTypes" :key="t" :value="t">{{ getActivityTypeLabel(t) }}</option>
                     </select>
                 </div>
 
@@ -693,6 +977,29 @@ function navigateToUpload() {
                 </div>
             </div>
         </div>
+
+        <div v-if="showEditScopeModal" :class="$style.modalOverlay">
+            <div :class="$style.modalContent">
+                <h3>Apply Edit Scope</h3>
+                <p style="margin-top: 0; color: #888; line-height: 1.5;">
+                    Choose whether this change should apply only to the current week or to all weeks.
+                    This scope choice is captured now and will drive the week-specific behavior in the next step.
+                </p>
+
+                <div :class="$style.scopeChoices">
+                    <button class="button primary" @click="confirmEditScope('current')">
+                        Apply to current week only
+                    </button>
+                    <button class="button" @click="confirmEditScope('all')">
+                        Apply to all weeks
+                    </button>
+                </div>
+
+                <div :class="$style.modalActions">
+                    <button class="button" @click="cancelEditScope">Back</button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -708,6 +1015,77 @@ function navigateToUpload() {
     display: flex;
     justify-content: space-between;
     align-items: center;
+}
+
+.periodBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: end;
+    margin-bottom: 20px;
+    padding: 16px;
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-large, 8px);
+    background-color: var(--color-background-dark, #f5f5f5);
+}
+
+.periodGroup {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 150px;
+}
+
+.periodLabel {
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--color-main-text, #333);
+}
+
+.periodSelect {
+    min-height: 36px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border, #ccc);
+    background-color: var(--color-main-background, #fff);
+    color: var(--color-main-text, #333);
+    padding: 6px 10px;
+}
+
+.periodSummary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-left: auto;
+    padding: 4px 0;
+    color: var(--color-main-text, #333);
+}
+
+.periodSummary strong {
+    font-size: 15px;
+}
+
+.scopeChoices {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 18px 0 8px;
+}
+
+.scopeChoices button {
+    flex: 1;
+    min-width: 180px;
+}
+
+.weekNavigation {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.weekNavButton {
+    min-height: 36px;
+    padding: 0 12px;
+    white-space: nowrap;
 }
 
 .mainAddButton {
@@ -746,6 +1124,13 @@ function navigateToUpload() {
     text-align: center;
     font-weight: bold;
     height: 40px;
+}
+
+.dayDate {
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-text-maxcontrast, #666);
 }
 
 .timeColumn {

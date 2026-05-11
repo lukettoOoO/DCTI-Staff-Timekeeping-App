@@ -11,10 +11,31 @@ import DocumentDownload from './DocumentDownload.vue'
 
 const activeTab = ref('data')
 const isSidebarHidden = ref(false)
+const now = new Date()
+const selectedMonth = ref(now.getMonth())
+const selectedYear = ref(now.getFullYear())
+const selectedWeekIndex = ref(0)
+
+function readStoredNumber(key, fallback) {
+    const storedValue = Number.parseInt(localStorage.getItem(key) ?? '', 10)
+    return Number.isFinite(storedValue) ? storedValue : fallback
+}
 
 // persist active tab in localStorage so that it remains consistent across page reloads
 watch(activeTab, (newTab) => {
     localStorage.setItem('dcti_active_tab', newTab)
+})
+
+watch(selectedMonth, (newMonth) => {
+    localStorage.setItem('dcti_selected_month', String(newMonth))
+})
+
+watch(selectedYear, (newYear) => {
+    localStorage.setItem('dcti_selected_year', String(newYear))
+})
+
+watch(selectedWeekIndex, (newWeekIndex) => {
+    localStorage.setItem('dcti_selected_week_index', String(newWeekIndex))
 })
 
 const extractedCourses = ref([]) 
@@ -26,6 +47,10 @@ onMounted(() => {
     if (savedTab) {
         activeTab.value = savedTab
     }
+
+    selectedMonth.value = readStoredNumber('dcti_selected_month', now.getMonth())
+    selectedYear.value = readStoredNumber('dcti_selected_year', now.getFullYear())
+    selectedWeekIndex.value = Math.max(0, readStoredNumber('dcti_selected_week_index', 0))
 
     // get the logged-in user's display name from Nextcloud's global OC object
     if (window.OC && window.OC.getCurrentUser) {
@@ -134,6 +159,12 @@ function handleGoToUpload() {
                 v-if="activeTab === 'view'" 
                 :courses="extractedCourses"
                 :user="loggedInUser"
+                :selected-month="selectedMonth"
+                :selected-year="selectedYear"
+                :selected-week-index="selectedWeekIndex"
+                @update:selectedMonth="selectedMonth = $event"
+                @update:selectedYear="selectedYear = $event"
+                @update:selectedWeekIndex="selectedWeekIndex = $event"
                 @coursesImported="extractedCourses = []"
                 @goToDownload="handleGoToDownload"
                 @goToUpload="handleGoToUpload"
