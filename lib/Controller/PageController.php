@@ -21,6 +21,7 @@ use OCP\AppFramework\Http\DataResponse;
 use OCA\DCTIStaffTimekeepingApp\Service\ActivityService;
 use OCA\DCTIStaffTimekeepingApp\Data\DocumentDataService;
 use OCP\AppFramework\Http\DataDownloadResponse;
+use OCP\IDBConnection;
 
 // handles the main user interface and HTTP requests
 
@@ -32,6 +33,7 @@ class PageController extends Controller {
 	private ITempManager $tempManager;
 	private ActivityService $activityService;
 	private DocumentDataService $documentDataService;
+	private IDBConnection $dbConnection;
 
 	public function __construct(
 		string $appName, 
@@ -42,7 +44,8 @@ class PageController extends Controller {
 		IInitialState $initialStateService,
 		ITempManager $tempManager,
 		ActivityService $activityService,
-		DocumentDataService $documentDataService) {
+		DocumentDataService $documentDataService,
+		IDBConnection $dbConnection) {
 			parent::__construct($appName, $request);
 			$this->userSession = $userSession;
 			$this->timetableDataService = $timetableDataService;
@@ -51,6 +54,20 @@ class PageController extends Controller {
 			$this->tempManager = $tempManager;
 			$this->activityService = $activityService;
 			$this->documentDataService = $documentDataService;
+			$this->dbConnection = $dbConnection;
+	}
+
+	/**
+	 * TEMPORARY HACK: Ensure the column exists for any API request without needing a terminal command.
+     * Tries both standard Nextcloud naming conventions for the app.
+	 */
+	private function ensureDatabaseSchema(): void {
+		try {
+			$this->dbConnection->executeQuery("ALTER TABLE `*PREFIX*dctistaff_activities` ADD COLUMN `week_key` VARCHAR(32) DEFAULT NULL");
+		} catch (\Exception $e) {}
+		try {
+			$this->dbConnection->executeQuery("ALTER TABLE `*PREFIX*dctistafftimekeepingapp_activities` ADD COLUMN `week_key` VARCHAR(32) DEFAULT NULL");
+		} catch (\Exception $e) {}
 	}
 
     /**
@@ -106,54 +123,65 @@ class PageController extends Controller {
 			return new DataResponse(['error' => 'User not logged in.'], 403);
 		}
 		$userId = $user->getUID();
-		$activities = $this->activityService->getActivitiesForUser($userId);
-		return new DataResponse(['activities' => $activities]);
+
+		$this->ensureDatabaseSchema();
+
+		try {
+			$activities = $this->activityService->getActivitiesForUser($userId);
+			return new DataResponse(['activities' => $activities]);
+		} catch (\Exception $e) {
+			return new DataResponse(['error' => $e->getMessage()], 500);
+		}
 	}
 
 	/**
-	 * Store or update activity from JSON body array.
+	 * Store or update activity from JSON body.
+	 * Extracts activity data from JSON request body and saves to database.
 	 * @NoCSRFRequired
 	 * @NoAdminRequired
-	 * @param string|null id - if present
-	 * @param string activity - name of the activity
-	 * @param string type - type of the activity
-	 * @param string|null location - location of the activity
-	 * @param string staff - staff involved in the activity
-	 * @param string day - day of the activity
-	 * @param string start_time - start time of the activity
-	 * @param string end_time - end time of the activity
-	 * @param float|int duration_hours - duration of the activity in hours
 	 */
 	#[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/activities/save')]
-    public function saveActivity(
-        int|string|null $id = null, 
-        string $activity = '', 
-        string $type = '', 
-        ?string $location = '', 
-        string $staff = '', 
-        string $day = '', 
-        string $start_time = '', 
-        string $end_time = '', 
-        float|int $duration_hours = 1
-    ): DataResponse {
+    public function saveActivity(): DataResponse {
         $user = $this->userSession->getUser();
         if($user === null) {
             return new DataResponse(['error' => 'User not logged in.'], 403);
         }
         $userId = $user->getUID();
+        
+        $this->ensureDatabaseSchema();
+
         try {
+            // Extract JSON body from request (axios sends data as JSON)
+            $rawBody = file_get_contents('php://input');
+            $body = json_decode($rawBody, true) ?? [];
+            
+            // Extract and validate required fields
+            $activity = $body['activity'] ?? '';
+            $type = $body['type'] ?? '';
+            $day = $body['day'] ?? '';
+            $start_time = $body['start_time'] ?? '';
+            $end_time = $body['end_time'] ?? '';
+            
+            if (!$activity || !$type || !$day || !$start_time || !$end_time) {
+                return new DataResponse([
+                    'error' => 'Missing required fields: activity, type, day, start_time, end_time'
+                ], 422);
+            }
+
             $courseData = [
-                'id' => $id,
+                'id' => $body['id'] ?? null,
                 'activity_name' => $activity,
                 'type' => $type,
-                'location' => $location ?? '',
-                'staff' => $staff,
+                'location' => $body['location'] ?? '',
+                'staff' => $body['staff'] ?: 'Unassigned',
                 'day' => $day,
                 'start_time' => $start_time,
                 'end_time' => $end_time,
-                'duration_hours' => (float)$duration_hours
+                'duration_hours' => (float)($body['duration_hours'] ?? 1),
+                'week_key' => $body['week_key'] ?? null,
+                'edit_scope' => $body['edit_scope'] ?? 'current'
             ];
             $savedActivity = $this->activityService->saveActivity($userId, $courseData);
             return new DataResponse([
@@ -173,26 +201,33 @@ class PageController extends Controller {
     #[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/activities/save-bulk')]
-    public function saveActivities(array $courses): DataResponse {
+    public function saveActivities(): DataResponse {
         $user = $this->userSession->getUser();
         if($user === null) {
             return new DataResponse(['error' => 'User not logged in!'], 403);
         }
         $userId = $user->getUID();
 
+        $this->ensureDatabaseSchema();
+
         try {
+            $rawBody = file_get_contents('php://input');
+            $body = json_decode($rawBody, true) ?? [];
+            $courses = $body['courses'] ?? $body ?? [];
+            
             $savedIds = [];
             foreach ($courses as $index => $course) {
                 $courseData = [
                     'id' => $course['id'] ?? null,
-                    'activity_name' => $course['activity'],
-                    'type' => $course['type'],
+                    'activity_name' => $course['activity'] ?? '',
+                    'type' => $course['type'] ?? '',
                     'location' => $course['location'] ?? '',
-                    'staff' => $course['staff'],
-                    'day' => $course['day'],
-                    'start_time' => $course['start_time'],
-                    'end_time' => $course['end_time'],
-                    'duration_hours' => (float)$course['duration_hours']
+                    'staff' => $course['staff'] ?? 'Unassigned',
+                    'day' => $course['day'] ?? '',
+                    'start_time' => $course['start_time'] ?? '',
+                    'end_time' => $course['end_time'] ?? '',
+                    'duration_hours' => (float)($course['duration_hours'] ?? 1),
+                    'week_key' => $course['week_key'] ?? null
                 ];
                 $savedActivity = $this->activityService->saveActivity($userId, $courseData);
                 $savedIds[$index] = $savedActivity->getId();
@@ -250,6 +285,8 @@ class PageController extends Controller {
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/')]
 	public function index(?string $getParameter): TemplateResponse {
+		$this->ensureDatabaseSchema();
+
 		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent());
 		$xlFilePath = "";
 		$timetableData = [];

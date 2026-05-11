@@ -7,9 +7,6 @@ const emit = defineEmits([
     'coursesImported',
     'goToDownload',
     'goToUpload',
-    'update:selectedMonth',
-    'update:selectedYear',
-    'update:selectedWeekIndex'
 ])
 
 	interface Course {
@@ -22,6 +19,7 @@ const emit = defineEmits([
 		start_time: string
 		end_time: string
 		duration_hours: number
+		week_key?: string
 	}
 
 const props = defineProps({
@@ -32,20 +30,12 @@ const props = defineProps({
     user: {
         type: String,
         default: ''
-    },
-    selectedMonth: {
-        type: Number,
-        default: 0
-    },
-    selectedYear: {
-        type: Number,
-        default: 0
-    },
-    selectedWeekIndex: {
-        type: Number,
-        default: 0
     }
 })
+
+const currentMonth = ref(new Date().getMonth())
+const currentYear = ref(new Date().getFullYear())
+const currentWeekIndex = ref(0)
 
 const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -108,14 +98,23 @@ function getWeeksForMonth(year: number, month: number) {
     return weeks
 }
 
-const weekOptions = computed(() => getWeeksForMonth(props.selectedYear, props.selectedMonth))
+function getWeekKey(year: number, month: number, weekIndex: number): string {
+    const weeks = getWeeksForMonth(year, month)
+    if (weekIndex < 0 || weekIndex >= weeks.length) {
+        return ''
+    }
+    const week = weeks[weekIndex]
+    return `${year}-${month + 1}-${weekIndex}`
+}
+
+const weekOptions = computed(() => getWeeksForMonth(currentYear.value, currentMonth.value))
 
 const safeSelectedWeekIndex = computed(() => {
     if (weekOptions.value.length === 0) {
         return 0
     }
 
-    return Math.min(Math.max(props.selectedWeekIndex, 0), weekOptions.value.length - 1)
+    return Math.min(Math.max(currentWeekIndex.value, 0), weekOptions.value.length - 1)
 })
 
 const selectedWeek = computed(() => weekOptions.value[safeSelectedWeekIndex.value] ?? null)
@@ -144,16 +143,16 @@ const calendarDays = computed(() => {
 const monthOptions = computed(() => monthNames.map((label, index) => ({ label, value: index })))
 
 const yearOptions = computed(() => {
-    const currentYear = new Date().getFullYear()
-    const baseYear = props.selectedYear || currentYear
+    const currentYearNum = new Date().getFullYear()
+    const baseYear = currentYear.value || currentYearNum
     const years = new Set<number>()
 
     for (let year = baseYear - 2; year <= baseYear + 2; year++) {
         years.add(year)
     }
 
-    years.add(currentYear)
-    years.add(props.selectedYear)
+    years.add(currentYearNum)
+    years.add(currentYear.value)
 
     return Array.from(years).sort((left, right) => left - right)
 })
@@ -163,8 +162,8 @@ function handleMonthChange(event: Event) {
     const nextMonth = Number.parseInt(target?.value ?? '', 10)
 
     if (!Number.isNaN(nextMonth)) {
-        emit('update:selectedMonth', nextMonth)
-        emit('update:selectedWeekIndex', 0)
+        currentMonth.value = nextMonth
+        currentWeekIndex.value = 0
     }
 }
 
@@ -173,8 +172,8 @@ function handleYearChange(event: Event) {
     const nextYear = Number.parseInt(target?.value ?? '', 10)
 
     if (!Number.isNaN(nextYear)) {
-        emit('update:selectedYear', nextYear)
-        emit('update:selectedWeekIndex', 0)
+        currentYear.value = nextYear
+        currentWeekIndex.value = 0
     }
 }
 
@@ -183,7 +182,7 @@ function handleWeekChange(event: Event) {
     const nextWeekIndex = Number.parseInt(target?.value ?? '', 10)
 
     if (!Number.isNaN(nextWeekIndex)) {
-        emit('update:selectedWeekIndex', nextWeekIndex)
+        currentWeekIndex.value = nextWeekIndex
     }
 }
 
@@ -198,7 +197,7 @@ function shiftWeek(direction: number) {
     )
 
     if (nextIndex !== safeSelectedWeekIndex.value) {
-        emit('update:selectedWeekIndex', nextIndex)
+        currentWeekIndex.value = nextIndex
     }
 }
 
@@ -207,8 +206,8 @@ watch(weekOptions, (weeks) => {
         return
     }
 
-    if (props.selectedWeekIndex > weeks.length - 1) {
-        emit('update:selectedWeekIndex', weeks.length - 1)
+    if (currentWeekIndex.value > weeks.length - 1) {
+        currentWeekIndex.value = weeks.length - 1
     }
 })
 
@@ -220,8 +219,10 @@ async function fetchCoursesFromDB() {
         if(response.data && response.data.activities) {
             localCourses.value = response.data.activities
         }
-    } catch(e) {
-        console.error('Error fetching activities from database:', e)
+    } catch(error: any) {
+        const msg = error.response?.data?.error || error.message || 'Unknown error'
+        console.error('Error fetching activities from database:', msg)
+        alert("Could not fetch activities from database! Error: " + msg)
     }
 }
 
@@ -427,8 +428,9 @@ function openEditModal(course: Course) {
     showAddModal.value = true
 }
 
-function checkOverlap(day: string, startHour: number, endHour: number, excludeCourse: Course | null = null): boolean {
-    const coursesOnDay = localCourses.value.filter(c => c.day === day && c !== excludeCourse)
+function checkOverlap(day: string, startHour: number, endHour: number, excludeCourse: Course | null = null, targetWeekKey?: string): boolean {
+    const weekToCheck = targetWeekKey || getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
+    const coursesOnDay = localCourses.value.filter(c => c.day === day && c !== excludeCourse && (c.week_key === weekToCheck || !c.week_key))
     
     for (const c of coursesOnDay) {
         const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
@@ -461,20 +463,27 @@ async function persistActivity() {
     }
 
     try {
+        const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
+        
         const payload = {
             ...newActivity.value,
+            week_key: currentWeekKey,
             edit_scope: selectedEditScope.value,
         }
 
         const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), payload)
         
         if (response.data && response.data.success) {
-            if (!editingCourse.value) {
+            if (selectedEditScope.value === 'all') {
+                await fetchCoursesFromDB()
+            } else if (!editingCourse.value) {
                 newActivity.value.id = response.data.activity_id
+                newActivity.value.week_key = currentWeekKey
                 localCourses.value.push({ ...newActivity.value } as Course)
             } else {
                 const index = localCourses.value.findIndex(c => c === editingCourse.value)
                 if(index !== -1) {
+                    newActivity.value.week_key = currentWeekKey
                     localCourses.value[index] = { ...newActivity.value } as Course
                 }
             }
@@ -483,8 +492,9 @@ async function persistActivity() {
         showAddModal.value = false
         showEditScopeModal.value = false
         editingCourse.value = null
-    } catch (error) {
-        alert('Could not save the activity in the database.')
+    } catch (error: any) {
+        const msg = error.response?.data?.error || error.message || 'Unknown error'
+        alert('Could not save the activity in the database. Error: ' + msg)
         console.error(error)
     }
 }
@@ -524,9 +534,10 @@ async function deleteCourse(courseToDelete: Course, event: Event) {
                 localCourses.value.splice(index, 1)
             }
 
-        } catch (error) {
-            console.error('Error deleting course:', error)
-            alert("Could not delete the activity from Database!")
+        } catch (error: any) {
+            const msg = error.response?.data?.error || error.message || 'Unknown error'
+            console.error('Error deleting course:', msg)
+            alert("Could not delete the activity from Database! Error: " + msg)
         }
     }
 }
@@ -546,35 +557,47 @@ async function initializeCourses() {
         const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
         
         let skippedCount = 0
+        const weeks = getWeeksForMonth(currentYear.value, currentMonth.value)
 
         for(const ec of myExcelCourses) {
-            const isDuplicate = localCourses.value.find(c => 
-                c.activity === ec.activity &&
-                c.type === ec.type &&
-                c.location === ec.location &&
-                c.day === ec.day &&
-                c.start_time === ec.start_time &&
-                c.end_time === ec.end_time
-            )
+            for (let i = 0; i < weeks.length; i++) {
+                const weekKey = getWeekKey(currentYear.value, currentMonth.value, i)
+                
+                const isDuplicate = localCourses.value.find(c => 
+                    c.activity === ec.activity &&
+                    c.type === ec.type &&
+                    c.location === ec.location &&
+                    c.day === ec.day &&
+                    c.start_time === ec.start_time &&
+                    c.end_time === ec.end_time &&
+                    c.week_key === weekKey
+                )
 
-            if(!isDuplicate) {
-                const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
-                const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
+                if(!isDuplicate) {
+                    const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
+                    const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
 
-                if (checkOverlap(ec.day, startHour, endHour)) {
-                    skippedCount++
-                    console.warn(`Skipped activity (overlapping): ${ec.activity} - ${ec.day} ${ec.start_time}`)
-                    continue
-                }
-
-                try {
-                    const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), ec)
-                    if(resp.data && resp.data.success) {
-                        ec.id = resp.data.activity_id
-                        localCourses.value.push(ec)
+                    if (checkOverlap(ec.day, startHour, endHour, null, weekKey)) {
+                        skippedCount++
+                        continue
                     }
-                } catch (error) {
-                    console.error('Error saving course:', error)
+
+                    try {
+                        const payload = {
+                            ...ec,
+                            week_key: weekKey,
+                        }
+                        const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), payload)
+                        if(resp.data && resp.data.success) {
+                            localCourses.value.push({
+                                ...ec,
+                                id: resp.data.activity_id,
+                                week_key: weekKey
+                            })
+                        }
+                    } catch (error) {
+                        console.error('Error saving course:', error)
+                    }
                 }
             }
         }
@@ -598,7 +621,12 @@ watch(() => props.user, () => {
     })
 
 function getCourseAtSlot(day: string, time: string) {
-    return localCourses.value.find((course: Course) => course.day === day && course.start_time === time)
+    const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
+    return localCourses.value.find((course: Course) => 
+        course.day === day && 
+        course.start_time === time && 
+        (course.week_key === currentWeekKey || !course.week_key)
+    )
 }
 
 function openGenericAddModal() {
@@ -644,9 +672,15 @@ async function onDrop(event: DragEvent, newDay: string, newTime: string) {
     course.day = newDay
     course.start_time = newTime
     course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
+    course.week_key = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
 
-    // update database
-    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
+    try {
+        // update database
+        await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
+    } catch (error: any) {
+        const msg = error.response?.data?.error || error.message || 'Unknown error'
+        alert('Could not update the activity. Error: ' + msg)
+    }
 
     draggedCourse.value = null;
 }
@@ -736,9 +770,15 @@ async function onMouseUp(event: MouseEvent) {
     const startHourNum = parseInt(course.start_time.split(':')[0] || '0', 10)
     const endHourNum = startHourNum + (course.duration_hours || 1)
     course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
+    course.week_key = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
 
-    // save to database
-    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
+    try {
+        // save to database
+        await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
+    } catch (error: any) {
+        const msg = error.response?.data?.error || error.message || 'Unknown error'
+        alert('Could not update the activity. Error: ' + msg)
+    }
     
     resizingCourse.value = null
     
@@ -810,7 +850,7 @@ function navigateToUpload() {
         <div :class="$style.periodBar">
             <div :class="$style.periodGroup">
                 <label :class="$style.periodLabel">Month</label>
-                <select :class="$style.periodSelect" :value="props.selectedMonth" @change="handleMonthChange">
+                <select :class="$style.periodSelect" :value="currentMonth" @change="handleMonthChange">
                     <option v-for="option in monthOptions" :key="option.value" :value="option.value">
                         {{ option.label }}
                     </option>
@@ -819,7 +859,7 @@ function navigateToUpload() {
 
             <div :class="$style.periodGroup">
                 <label :class="$style.periodLabel">Year</label>
-                <select :class="$style.periodSelect" :value="props.selectedYear" @change="handleYearChange">
+                <select :class="$style.periodSelect" :value="currentYear" @change="handleYearChange">
                     <option v-for="year in yearOptions" :key="year" :value="year">
                         {{ year }}
                     </option>
@@ -857,7 +897,7 @@ function navigateToUpload() {
             </div>
 
             <div :class="$style.periodSummary">
-                <strong>{{ monthNames[props.selectedMonth] }} {{ props.selectedYear }}</strong>
+                <strong>{{ monthNames[currentMonth] }} {{ currentYear }}</strong>
                 <span v-if="selectedWeek">Week {{ safeSelectedWeekIndex + 1 }}: {{ selectedWeek.label }}</span>
             </div>
         </div>

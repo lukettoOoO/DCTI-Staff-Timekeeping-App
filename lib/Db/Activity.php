@@ -20,6 +20,11 @@ class Activity extends Entity {
     protected ?string $startTime = null;
     protected ?string $endTime = null;
     protected ?float $durationHours = null;
+    protected ?int $parentActivityId = null;
+    protected ?bool $isRecurrent = null;
+    protected ?string $weeks = null;
+    protected ?string $weekKey = null;
+    protected ?string $specificMonthYear = null;
 
     public function __construct() { // force the data into the correct php types using addType, as Nextcloud's Entity class stores all data as strings by default
         $this->addType('userId', 'string');
@@ -31,6 +36,11 @@ class Activity extends Entity {
         $this->addType('startTime', 'string');
         $this->addType('endTime', 'string');
         $this->addType('durationHours', 'float');
+        $this->addType('parentActivityId', 'int');
+        $this->addType('isRecurrent', 'bool');
+        $this->addType('weeks', 'string');
+        $this->addType('weekKey', 'string');
+        $this->addType('specificMonthYear', 'string');
     }
 
     // getters and setters are inherited from Entity and can be used directly, for ex. getUserId(), setUserId($userId), etc.

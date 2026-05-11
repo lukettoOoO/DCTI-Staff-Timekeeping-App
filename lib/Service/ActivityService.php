@@ -38,7 +38,8 @@ class ActivityService {
                 'day' => $activity->getDay(),
                 'start_time' => $activity->getStartTime(),
                 'end_time' => $activity->getEndTime(),
-                'duration_hours' => $activity->getDurationHours()
+                'duration_hours' => $activity->getDurationHours(),
+                'week_key' => $activity->getWeekKey()
             ];
         }
         return $result;
@@ -52,21 +53,44 @@ class ActivityService {
      * @return Activity 
      */
     public function saveActivity(string $userId, array $courseData): Activity {
-        $activity = new Activity();
+        $editScope = $courseData['edit_scope'] ?? 'current';
+        $existingActivity = null;
 
         if(isset($courseData['id']) && $courseData['id'] !== null) {
             $existingActivity = $this->findActivityForUserById($userId, (int)$courseData['id']);
-            if ($existingActivity !== null) {
-                $activity = $existingActivity;
-            } else {
-                $activity = new Activity();
-                $activity->setUserId($userId);
-            }
-        }
-        else {
-            $activity->setUserId($userId);
         }
 
+        if ($existingActivity === null) {
+            $activity = new Activity();
+            $activity->setUserId($userId);
+            $this->applyCourseDataToActivity($activity, $courseData, false);
+
+            return $this->mapper->insert($activity);
+        }
+
+        if ($editScope === 'all') {
+            $matchingActivities = $this->findMatchingActivitiesForUser($userId, $existingActivity);
+            $savedActivity = $existingActivity;
+
+            foreach ($matchingActivities as $matchingActivity) {
+                $this->applyCourseDataToActivity($matchingActivity, $courseData, true);
+                $savedActivity = $this->mapper->update($matchingActivity);
+            }
+
+            return $savedActivity;
+        }
+
+        $this->applyCourseDataToActivity($existingActivity, $courseData, false);
+
+        return $this->mapper->update($existingActivity);
+    }
+
+    /**
+     * Copy editable fields from a request payload onto an activity entity.
+     *
+     * @param array<string, mixed> $courseData
+     */
+    private function applyCourseDataToActivity(Activity $activity, array $courseData, bool $preserveWeekKey): void {
         $activity->setActivityName($courseData['activity_name'] ?? '');
         $activity->setType($courseData['type'] ?? '');
         $activity->setLocation($courseData['location'] ?? '');
@@ -76,11 +100,8 @@ class ActivityService {
         $activity->setEndTime($courseData['end_time'] ?? '');
         $activity->setDurationHours((float)($courseData['duration_hours'] ?? 0));
 
-        if($activity->getId() === null) {
-            return $this->mapper->insert($activity);
-        }
-        else {
-            return $this->mapper->update($activity);
+        if (!$preserveWeekKey) {
+            $activity->setWeekKey($courseData['week_key'] ?? null);
         }
     }
 
@@ -124,6 +145,33 @@ class ActivityService {
         }
 
         return null;
+    }
+
+    /**
+     * Find all activities for a user that match the current editable fields of an existing activity.
+     *
+     * @return Activity[]
+     */
+    private function findMatchingActivitiesForUser(string $userId, Activity $referenceActivity): array {
+        $activities = $this->mapper->findAllForUser($userId);
+        $matchingActivities = [];
+
+        foreach ($activities as $activity) {
+            if (
+                $activity->getActivityName() === $referenceActivity->getActivityName()
+                && $activity->getType() === $referenceActivity->getType()
+                && $activity->getLocation() === $referenceActivity->getLocation()
+                && $activity->getStaff() === $referenceActivity->getStaff()
+                && $activity->getDay() === $referenceActivity->getDay()
+                && $activity->getStartTime() === $referenceActivity->getStartTime()
+                && $activity->getEndTime() === $referenceActivity->getEndTime()
+                && (float)$activity->getDurationHours() === (float)$referenceActivity->getDurationHours()
+            ) {
+                $matchingActivities[] = $activity;
+            }
+        }
+
+        return $matchingActivities;
     }
 
 }

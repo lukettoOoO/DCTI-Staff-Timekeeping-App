@@ -133,9 +133,10 @@
 			if (courseToDelete.id) {
 				try {
 					await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
-				} catch (error) {
-					console.error("failed to delete from db", error)
-					alert("Database deletion failed!")
+				} catch (error: any) {
+					const msg = error.response?.data?.error || error.message || 'Unknown error'
+					console.error("failed to delete from db", msg)
+					alert("Database deletion failed! Error: " + msg)
 					return
 				}
 			}
@@ -187,9 +188,10 @@
 					if (resp.data && resp.data.success) {
 						updatedCourse.id = resp.data.activity_id // update id
 					}
-				} catch (error) {
-					console.error("Error saving modified activity", error)
-					alert("Could not add activity to database!")
+				} catch (error: any) {
+					const msg = error.response?.data?.error || error.message || 'Unknown error'
+					console.error("Error saving modified activity", msg)
+					alert("Could not add activity to database! Error: " + msg)
 					return
 				}
 			} 
@@ -263,9 +265,10 @@
 				}
 				showToast(`Activity "${course.activity}" was added to your calendar.`);
 			}
-		} catch (e) {
-			console.error("error at claiming: ", e)
-			alert("Could not claim activity!");
+		} catch (error: any) {
+			const msg = error.response?.data?.error || error.message || 'Unknown error'
+			console.error("error at claiming: ", msg)
+			alert("Could not claim activity! Error: " + msg);
 		}
 	}
 
@@ -523,7 +526,7 @@
                         <input
                             type="text"
                             v-model="searchQuery"
-                            placeholder="Search by name, staff, group..."
+                            placeholder="Search by name, staff, location..."
                             :class="$style.searchInput"
                         />
                     </div>
