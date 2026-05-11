@@ -136,15 +136,7 @@ class ActivityService {
      * This is used in the saveActivity method to check if we need to create a new activity or update an existing one.
      */
     private function findActivityForUserById(string $userId, int $id): ?Activity {
-        $activities = $this->mapper->findAllForUser($userId);
-
-        foreach ($activities as $activity) {
-            if ($activity->getId() === $id) {
-                return $activity;
-            }
-        }
-
-        return null;
+        return $this->mapper->findByIdAndUser($id, $userId);
     }
 
     /**

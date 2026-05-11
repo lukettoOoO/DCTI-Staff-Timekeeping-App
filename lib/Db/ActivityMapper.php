@@ -12,8 +12,6 @@ class ActivityMapper extends QBMapper {
      * This class is responsible for all database operations related to the Activity entity, such as fetching, inserting, updating and deleting activities in the 'dctistaff_activities' table.
      * A link is created between this mapper and the Activity entity through the constructor, where we specify the table name and the class name of the entity it works with.
      * @param IDBConnection $db - database connection injected by Nextcloud's dependency injection container
-     * @param string $tableName - name of the database table this mapper works with
-     * @param string $className - name of the class that represents an entity in the database
      */
     public function __construct(IDBConnection $db) {
         parent::__construct($db, 'dctistaff_activities', Activity::class);
@@ -46,4 +44,21 @@ class ActivityMapper extends QBMapper {
     }
 
     // methods like insert, update, delete are inherited from QBMapper and can be used directly
+
+    /**
+     * Find a specific activity by its ID and user ID to ensure security.
+     */
+    public function findByIdAndUser(int $id, string $userId): ?Activity {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+            
+        try {
+            return $this->findEntity($qb);
+        } catch (\OCP\AppFramework\Db\DoesNotExistException $e) {
+            return null;
+        }
+    }
 }

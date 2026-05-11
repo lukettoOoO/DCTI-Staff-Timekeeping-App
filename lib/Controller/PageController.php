@@ -57,19 +57,6 @@ class PageController extends Controller {
 			$this->dbConnection = $dbConnection;
 	}
 
-	/**
-	 * TEMPORARY HACK: Ensure the column exists for any API request without needing a terminal command.
-     * Tries both standard Nextcloud naming conventions for the app.
-	 */
-	private function ensureDatabaseSchema(): void {
-		try {
-			$this->dbConnection->executeQuery("ALTER TABLE `*PREFIX*dctistaff_activities` ADD COLUMN `week_key` VARCHAR(32) DEFAULT NULL");
-		} catch (\Exception $e) {}
-		try {
-			$this->dbConnection->executeQuery("ALTER TABLE `*PREFIX*dctistafftimekeepingapp_activities` ADD COLUMN `week_key` VARCHAR(32) DEFAULT NULL");
-		} catch (\Exception $e) {}
-	}
-
     /**
      * Generates and provides data for the annex document for download, based on the user's activities and optional observations.
      */
@@ -124,8 +111,6 @@ class PageController extends Controller {
 		}
 		$userId = $user->getUID();
 
-		$this->ensureDatabaseSchema();
-
 		try {
 			$activities = $this->activityService->getActivitiesForUser($userId);
 			return new DataResponse(['activities' => $activities]);
@@ -150,8 +135,6 @@ class PageController extends Controller {
         }
         $userId = $user->getUID();
         
-        $this->ensureDatabaseSchema();
-
         try {
             // Extract JSON body from request (axios sends data as JSON)
             $rawBody = file_get_contents('php://input');
@@ -207,8 +190,6 @@ class PageController extends Controller {
             return new DataResponse(['error' => 'User not logged in!'], 403);
         }
         $userId = $user->getUID();
-
-        $this->ensureDatabaseSchema();
 
         try {
             $rawBody = file_get_contents('php://input');
@@ -285,8 +266,6 @@ class PageController extends Controller {
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/')]
 	public function index(?string $getParameter): TemplateResponse {
-		$this->ensureDatabaseSchema();
-
 		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent());
 		$xlFilePath = "";
 		$timetableData = [];

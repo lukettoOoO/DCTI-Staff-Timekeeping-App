@@ -217,7 +217,40 @@ async function fetchCoursesFromDB() {
     try {
         const response = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
         if(response.data && response.data.activities) {
-            localCourses.value = response.data.activities
+            const activities = response.data.activities
+            const universalActivities = activities.filter((c: Course) => !c.week_key)
+            
+            // Auto-migrate any legacy activities that don't have a week_key into individual weeks
+            if (universalActivities.length > 0) {
+                const coursesToBulkSave: Course[] = []
+                const yearsSpan: number[] = []
+                const baseYear = new Date().getFullYear()
+                for (let y = baseYear - 2; y <= baseYear + 2; y++) {
+                    yearsSpan.push(y)
+                }
+                for (const ua of universalActivities) {
+                    for (const year of yearsSpan) {
+                        for (let month = 0; month < 12; month++) {
+                            const weeksCount = getWeeksForMonth(year, month).length
+                            for (let w = 0; w < weeksCount; w++) {
+                                const weekKey = getWeekKey(year, month, w)
+                                coursesToBulkSave.push({ ...ua, id: undefined, week_key: weekKey })
+                            }
+                        }
+                    }
+                    if (ua.id) {
+                        await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${ua.id}`)).catch(() => {})
+                    }
+                }
+                if (coursesToBulkSave.length > 0) {
+                    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
+                }
+                // Re-fetch to get actual assigned database IDs
+                const refreshed = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
+                localCourses.value = refreshed.data.activities || []
+            } else {
+                localCourses.value = activities
+            }
         }
     } catch(error: any) {
         const msg = error.response?.data?.error || error.message || 'Unknown error'
@@ -465,6 +498,34 @@ async function persistActivity() {
     try {
         const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
         
+        // If creating a NEW activity and applying to ALL weeks
+        if (!editingCourse.value && selectedEditScope.value === 'all') {
+            const coursesToBulkSave: Course[] = []
+            const yearsSpan: number[] = []
+            const baseYear = new Date().getFullYear()
+            for (let y = baseYear - 2; y <= baseYear + 2; y++) {
+                yearsSpan.push(y)
+            }
+            
+            for (const year of yearsSpan) {
+                for (let month = 0; month < 12; month++) {
+                    const weeksCount = getWeeksForMonth(year, month).length
+                    for (let w = 0; w < weeksCount; w++) {
+                        const weekKey = getWeekKey(year, month, w)
+                        coursesToBulkSave.push({ ...newActivity.value, id: undefined, week_key: weekKey } as Course)
+                    }
+                }
+            }
+            
+            await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
+            await fetchCoursesFromDB() // Resync fresh IDs
+            
+            showAddModal.value = false
+            showEditScopeModal.value = false
+            editingCourse.value = null
+            return
+        }
+        
         const payload = {
             ...newActivity.value,
             week_key: currentWeekKey,
@@ -474,19 +535,8 @@ async function persistActivity() {
         const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), payload)
         
         if (response.data && response.data.success) {
-            if (selectedEditScope.value === 'all') {
-                await fetchCoursesFromDB()
-            } else if (!editingCourse.value) {
-                newActivity.value.id = response.data.activity_id
-                newActivity.value.week_key = currentWeekKey
-                localCourses.value.push({ ...newActivity.value } as Course)
-            } else {
-                const index = localCourses.value.findIndex(c => c === editingCourse.value)
-                if(index !== -1) {
-                    newActivity.value.week_key = currentWeekKey
-                    localCourses.value[index] = { ...newActivity.value } as Course
-                }
-            }
+            // Always sync freshly from DB to prevent any visual UI mismatches
+            await fetchCoursesFromDB()
         }
 
         showAddModal.value = false
@@ -500,13 +550,8 @@ async function persistActivity() {
 }
 
 async function saveManualActivity() {
-    if (editingCourse.value) {
-        showAddModal.value = false
-        showEditScopeModal.value = true
-        return
-    }
-
-    await persistActivity()
+    showAddModal.value = false
+    showEditScopeModal.value = true
 }
 
 async function confirmEditScope(scope: 'current' | 'all') {
@@ -557,53 +602,66 @@ async function initializeCourses() {
         const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
         
         let skippedCount = 0
-        const weeks = getWeeksForMonth(currentYear.value, currentMonth.value)
+        const coursesToBulkSave: Course[] = []
+
+        // Generate the 5-year span to inject the schedule into (from 2 years ago to 2 years in the future)
+        const yearsSpan: number[] = []
+        const baseYear = new Date().getFullYear()
+        for (let y = baseYear - 2; y <= baseYear + 2; y++) {
+            yearsSpan.push(y)
+        }
 
         for(const ec of myExcelCourses) {
-            for (let i = 0; i < weeks.length; i++) {
-                const weekKey = getWeekKey(currentYear.value, currentMonth.value, i)
-                
-                const isDuplicate = localCourses.value.find(c => 
-                    c.activity === ec.activity &&
-                    c.type === ec.type &&
-                    c.location === ec.location &&
-                    c.day === ec.day &&
-                    c.start_time === ec.start_time &&
-                    c.end_time === ec.end_time &&
-                    c.week_key === weekKey
-                )
+            const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
+            const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
 
-                if(!isDuplicate) {
-                    const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
-                    const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
+            for (const year of yearsSpan) {
+                for (let month = 0; month < 12; month++) {
+                    const weeksCount = getWeeksForMonth(year, month).length
+                    for (let w = 0; w < weeksCount; w++) {
+                        const weekKey = getWeekKey(year, month, w)
+                        
+                        const isDuplicate = localCourses.value.find(c => 
+                            c.activity === ec.activity &&
+                            c.type === ec.type &&
+                            c.location === ec.location &&
+                            c.day === ec.day &&
+                            c.start_time === ec.start_time &&
+                            c.end_time === ec.end_time &&
+                            c.week_key === weekKey
+                        )
 
-                    if (checkOverlap(ec.day, startHour, endHour, null, weekKey)) {
-                        skippedCount++
-                        continue
-                    }
-
-                    try {
-                        const payload = {
-                            ...ec,
-                            week_key: weekKey,
+                        if(!isDuplicate) {
+                            if (checkOverlap(ec.day, startHour, endHour, null, weekKey)) {
+                                skippedCount++
+                            } else {
+                                const payload = { ...ec, week_key: weekKey }
+                                coursesToBulkSave.push(payload)
+                                // Add to local immediately to prevent intra-bulk overlapping
+                                localCourses.value.push({ ...payload, id: 'temp-' + Math.random() })
+                            }
                         }
-                        const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), payload)
-                        if(resp.data && resp.data.success) {
-                            localCourses.value.push({
-                                ...ec,
-                                id: resp.data.activity_id,
-                                week_key: weekKey
-                            })
-                        }
-                    } catch (error) {
-                        console.error('Error saving course:', error)
                     }
                 }
             }
         }
 
+        if (coursesToBulkSave.length > 0) {
+            try {
+                const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
+                if(resp.data && resp.data.success) {
+                    // Refetch from database to secure actual database IDs instead of temporary ones
+                    await fetchCoursesFromDB()
+                }
+            } catch (error: any) {
+                const msg = error.response?.data?.error || error.message || 'Unknown error'
+                console.error('Error saving courses in bulk:', msg)
+                alert('Could not import some courses. Error: ' + msg)
+            }
+        }
+
         if (skippedCount > 0) {
-            alert(`${skippedCount} activity/activities from the Excel file were skipped because they overlap with existing activities in your timetable.`)
+            alert(`Some activity occurrences from the Excel file were skipped because they overlap with existing activities in your timetable.`)
         }
 
         emit('coursesImported')
