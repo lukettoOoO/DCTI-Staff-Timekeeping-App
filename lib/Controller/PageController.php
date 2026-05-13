@@ -198,23 +198,32 @@ class PageController extends Controller {
             $courses = $body['courses'] ?? $body ?? [];
             
             $savedIds = [];
-            foreach ($courses as $index => $course) {
-                $courseData = [
-                    'id' => $course['id'] ?? null,
-                    'activity_name' => $course['activity'] ?? '',
-                    'type' => $course['type'] ?? '',
-                    'location' => $course['location'] ?? '',
-                    'staff' => $course['staff'] ?? 'Unassigned',
-                    'day' => $course['day'] ?? '',
-                    'start_time' => $course['start_time'] ?? '',
-                    'end_time' => $course['end_time'] ?? '',
-                    'duration_hours' => (float)($course['duration_hours'] ?? 1),
-                    'week_key' => $course['week_key'] ?? null,
-                    'parent_activity_id' => isset($course['parent_activity_id']) ? (int)$course['parent_activity_id'] : null
-                ];
-                $savedActivity = $this->activityService->saveActivity($userId, $courseData);
-                $savedIds[$index] = $savedActivity->getId();
+
+            $this->dbConnection->beginTransaction();
+            try {
+                foreach ($courses as $index => $course) {
+                    $courseData = [
+                        'id' => $course['id'] ?? null,
+                        'activity_name' => $course['activity'] ?? '',
+                        'type' => $course['type'] ?? '',
+                        'location' => $course['location'] ?? '',
+                        'staff' => $course['staff'] ?? 'Unassigned',
+                        'day' => $course['day'] ?? '',
+                        'start_time' => $course['start_time'] ?? '',
+                        'end_time' => $course['end_time'] ?? '',
+                        'duration_hours' => (float)($course['duration_hours'] ?? 1),
+                        'week_key' => $course['week_key'] ?? null,
+                        'parent_activity_id' => isset($course['parent_activity_id']) ? (int)$course['parent_activity_id'] : null
+                    ];
+                    $savedActivity = $this->activityService->saveActivity($userId, $courseData);
+                    $savedIds[$index] = $savedActivity->getId();
+                }
+                $this->dbConnection->commit();
+            } catch (\Exception $e) {
+                $this->dbConnection->rollBack();
+                throw $e;
             }
+
             return new DataResponse(['success' => true, 'saved_ids' => $savedIds]);
         } catch (\Exception $e) {
             return new DataResponse(['error' => $e->getMessage()], 500);

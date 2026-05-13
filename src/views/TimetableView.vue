@@ -229,7 +229,7 @@ async function fetchCoursesFromDB() {
                 const coursesToBulkSave: Course[] = []
                 const yearsSpan: number[] = []
                 const baseYear = new Date().getFullYear()
-                for (let y = baseYear - 2; y <= baseYear + 2; y++) {
+                for (let y = baseYear - 1; y <= baseYear + 1; y++) {
                     yearsSpan.push(y)
                 }
                 for (const ua of universalActivities) {
@@ -444,6 +444,7 @@ function openAddModal(day: string, time: string) {
         return
     }
 
+    selectedEditScope.value = 'current'
     const startHourNum = parseInt(time.split(':')[0] ?? '0', 10)
     const endHourStr = (startHourNum + 1).toString().padStart(2, '0') + ':00'
 
@@ -511,7 +512,7 @@ async function persistActivity() {
             const coursesToBulkSave: Course[] = []
             const yearsSpan: number[] = []
             const baseYear = new Date().getFullYear()
-            for (let y = baseYear - 2; y <= baseYear + 2; y++) {
+            for (let y = baseYear - 1; y <= baseYear + 1; y++) {
                 yearsSpan.push(y)
             }
             const groupId = Math.floor(Math.random() * 1000000000)
@@ -560,9 +561,7 @@ async function persistActivity() {
 }
 
 async function saveManualActivity() {
-    showAddModal.value = false
-    isFromDragOrResize.value = false
-    showEditScopeModal.value = true
+    await persistActivity()
 }
 
 const courseToDelete = ref<Course | null>(null)
@@ -604,8 +603,6 @@ function cancelEditScope() {
         isFromDragOrResize.value = false
         editingCourse.value = null
         fetchCoursesFromDB() // revert UI changes from drag/resize
-    } else {
-        showAddModal.value = true
     }
 }
 
@@ -634,11 +631,19 @@ async function initializeCourses() {
         let skippedCount = 0
         const coursesToBulkSave: Course[] = []
 
-        // Generate the 5-year span to inject the schedule into (from 2 years ago to 2 years in the future)
+        // Generate the 3-year span to inject the schedule into (from 1 year ago to 1 year in the future)
         const yearsSpan: number[] = []
         const baseYear = new Date().getFullYear()
-        for (let y = baseYear - 2; y <= baseYear + 2; y++) {
+        for (let y = baseYear - 1; y <= baseYear + 1; y++) {
             yearsSpan.push(y)
+        }
+
+        // Pre-group existing courses by week for O(1) lookup during bulk generation
+        const coursesByWeek = new Map<string, Course[]>()
+        for (const c of localCourses.value) {
+            const key = c.week_key || 'universal'
+            if (!coursesByWeek.has(key)) coursesByWeek.set(key, [])
+            coursesByWeek.get(key)!.push(c)
         }
 
         for(const ec of myExcelCourses) {
@@ -652,18 +657,31 @@ async function initializeCourses() {
                     for (let w = 0; w < weeksCount; w++) {
                         const weekKey = getWeekKey(year, month, w)
                         
-                        const isDuplicate = localCourses.value.find(c => 
+                        const weekCourses = coursesByWeek.get(weekKey) || []
+
+                        const isDuplicate = weekCourses.find(c => 
                             c.activity === ec.activity &&
                             c.type === ec.type &&
                             c.location === ec.location &&
                             c.day === ec.day &&
                             c.start_time === ec.start_time &&
-                            c.end_time === ec.end_time &&
-                            c.week_key === weekKey
+                            c.end_time === ec.end_time
                         )
 
                         if(!isDuplicate) {
-                            if (checkOverlap(ec.day, startHour, endHour, null, weekKey)) {
+                            let hasOverlap = false
+                            for (const c of weekCourses) {
+                                if (c.day === ec.day) {
+                                    const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+                                    const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+                                    if (startHour < cEnd && endHour > cStart) {
+                                        hasOverlap = true
+                                        break
+                                    }
+                                }
+                            }
+
+                            if (hasOverlap) {
                                 skippedCount++
                             } else {
                                 // Remove inherited ID to avoid updating the same DB entry thousands of times
@@ -671,6 +689,8 @@ async function initializeCourses() {
                                 coursesToBulkSave.push(payload)
                                 // Add to local immediately to prevent intra-bulk overlapping
                                 localCourses.value.push({ ...payload, id: 'temp-' + Math.random() })
+                                weekCourses.push(payload as Course)
+                                if (!coursesByWeek.has(weekKey)) coursesByWeek.set(weekKey, weekCourses)
                             }
                         }
                     }
@@ -728,6 +748,7 @@ function getCourseAtSlot(day: string, time: string) {
 
 function openGenericAddModal() {
     editingCourse.value = null
+    selectedEditScope.value = 'current'
     newActivity.value = {
         activity: '',
         type: 'Curs',
@@ -1056,8 +1077,24 @@ function navigateToUpload() {
         </div>
         <div v-if="showAddModal" :class="$style.modalOverlay">
             <div :class="$style.modalContent">
-                <h3>{{ editingCourse ? 'Edit Activity' : 'Add Activity' }}</h3>
-                
+                <h3 style="margin-top: 0; margin-bottom: 12px;">{{ editingCourse ? 'Edit Activity' : 'Add Activity' }}</h3>
+
+                <!-- Scope Toggle Segmented Control -->
+                <div :class="$style.scopeToggleWrapper">
+                    <div 
+                        :class="[$style.scopeOption, selectedEditScope === 'current' ? $style.scopeOptionActive : '']"
+                        @click="selectedEditScope = 'current'"
+                    >
+                        Current week only
+                    </div>
+                    <div 
+                        :class="[$style.scopeOption, selectedEditScope === 'all' ? $style.scopeOptionActive : '']"
+                        @click="selectedEditScope = 'all'"
+                    >
+                        All weeks
+                    </div>
+                </div>
+
                 <div :class="$style.inputGroup">
                     <label>Activity Name:</label>
                     <input type="text" v-model="newActivity.activity" placeholder="e.g. Consultation hours" />
@@ -1075,7 +1112,7 @@ function navigateToUpload() {
                     </select>
                 </div>
 
-                <div style="display: flex; gap: 8px; margin-top: 16px;">
+                <div style="display: flex; gap: 8px; margin-top: 12px;">
                     <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
                         <label>Day:</label>
                         <select v-model="newActivity.day">
@@ -1391,7 +1428,7 @@ function navigateToUpload() {
 }
 
 .inputGroup {
-    margin-top: 16px;
+    margin-top: 12px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -1405,6 +1442,31 @@ function navigateToUpload() {
     border: 1px solid var(--color-border, #444);
     background: var(--color-background-dark, #27272e);
     color: var(--color-main-text, #fff);
+}
+
+.scopeToggleWrapper {
+    display: flex;
+    background-color: var(--color-background-dark, #27272e);
+    border: 1px solid var(--color-border, #444);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+
+.scopeOption {
+    flex: 1;
+    text-align: center;
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    color: #a1a1a1;
+    transition: all 0.2s;
+    font-weight: bold;
+}
+
+.scopeOptionActive {
+    background-color: var(--color-primary, #0082c9);
+    color: #fff;
 }
 
 .modalActions {
