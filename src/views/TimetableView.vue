@@ -212,6 +212,8 @@ watch(weekOptions, (weeks) => {
     }
 })
 
+const isImporting = ref(false)
+
 async function fetchCoursesFromDB() {
     if(!props.user) return
 
@@ -223,6 +225,7 @@ async function fetchCoursesFromDB() {
             
             // Auto-migrate any legacy activities that don't have a week_key into individual weeks
             if (universalActivities.length > 0) {
+                isImporting.value = true
                 const coursesToBulkSave: Course[] = []
                 const yearsSpan: number[] = []
                 const baseYear = new Date().getFullYear()
@@ -250,6 +253,7 @@ async function fetchCoursesFromDB() {
                 // Re-fetch to get actual assigned database IDs
                 const refreshed = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
                 localCourses.value = refreshed.data.activities || []
+                isImporting.value = false
             } else {
                 localCourses.value = activities
             }
@@ -561,14 +565,42 @@ async function saveManualActivity() {
     showEditScopeModal.value = true
 }
 
+const courseToDelete = ref<Course | null>(null)
+
 async function confirmEditScope(scope: 'current' | 'all') {
     selectedEditScope.value = scope
-    await persistActivity()
+    if (courseToDelete.value) {
+        await executeDelete(scope)
+    } else {
+        await persistActivity()
+    }
+}
+
+async function executeDelete(scope: 'current' | 'all') {
+    try {
+        const course = courseToDelete.value!
+        if(course.id !== undefined && course.id !== null && !String(course.id).startsWith('temp-')) {
+            // if course is from the db, delete also from backend
+            await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${course.id}&scope=${scope}`))
+        }
+
+        // Just fetch courses to refresh the grid properly and cleanly sync with backend state
+        await fetchCoursesFromDB()
+
+        showEditScopeModal.value = false
+        courseToDelete.value = null
+    } catch (error: any) {
+        const msg = error.response?.data?.error || error.message || 'Unknown error'
+        console.error('Error deleting course:', msg)
+        alert("Could not delete the activity from Database! Error: " + msg)
+    }
 }
 
 function cancelEditScope() {
     showEditScopeModal.value = false
-    if (isFromDragOrResize.value) {
+    if (courseToDelete.value) {
+        courseToDelete.value = null
+    } else if (isFromDragOrResize.value) {
         isFromDragOrResize.value = false
         editingCourse.value = null
         fetchCoursesFromDB() // revert UI changes from drag/resize
@@ -577,27 +609,11 @@ function cancelEditScope() {
     }
 }
 
-async function deleteCourse(courseToDelete: Course, event: Event) {
+function deleteCourse(course: Course, event: Event) {
     event.stopPropagation()
 
-    if(confirm(`Are you sure you want to delete the activity "${courseToDelete.activity}"?`)) {
-        try {
-            if(courseToDelete.id !== undefined && courseToDelete.id !== null) {
-                // if course is from the db, delete also from backend
-                await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
-            }
-
-            const index = localCourses.value.findIndex(c => c === courseToDelete)
-            if(index !== -1) {
-                localCourses.value.splice(index, 1)
-            }
-
-        } catch (error: any) {
-            const msg = error.response?.data?.error || error.message || 'Unknown error'
-            console.error('Error deleting course:', msg)
-            alert("Could not delete the activity from Database! Error: " + msg)
-        }
-    }
+    courseToDelete.value = course
+    showEditScopeModal.value = true
 }
 
 // calendar courses
@@ -612,6 +628,7 @@ async function initializeCourses() {
     await fetchCoursesFromDB()
 
     if(props.courses && props.courses.length > 0) {
+        isImporting.value = true
         const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
         
         let skippedCount = 0
@@ -649,7 +666,8 @@ async function initializeCourses() {
                             if (checkOverlap(ec.day, startHour, endHour, null, weekKey)) {
                                 skippedCount++
                             } else {
-                                const payload = { ...ec, week_key: weekKey, parent_activity_id: groupId }
+                                // Remove inherited ID to avoid updating the same DB entry thousands of times
+                                const payload = { ...ec, id: undefined, week_key: weekKey, parent_activity_id: groupId }
                                 coursesToBulkSave.push(payload)
                                 // Add to local immediately to prevent intra-bulk overlapping
                                 localCourses.value.push({ ...payload, id: 'temp-' + Math.random() })
@@ -678,6 +696,7 @@ async function initializeCourses() {
             alert(`Some activity occurrences from the Excel file were skipped because they overlap with existing activities in your timetable.`)
         }
 
+        isImporting.value = false
         emit('coursesImported')
     }
 }
@@ -1093,7 +1112,7 @@ function navigateToUpload() {
 
         <div v-if="showEditScopeModal" :class="$style.modalOverlay">
             <div :class="$style.modalContent">
-                <h3>Apply Edit Scope</h3>
+                <h3>{{ courseToDelete ? 'Delete Scope' : 'Apply Edit Scope' }}</h3>
                 <p style="margin-top: 0; color: #888; line-height: 1.5;">
                     Choose whether this change should apply only to the current week or to all weeks.
                     This scope choice is captured now and will drive the week-specific behavior in the next step.
@@ -1103,7 +1122,7 @@ function navigateToUpload() {
                     <button class="button primary" @click="confirmEditScope('current')">
                         Apply to current week only
                     </button>
-                    <button class="button" @click="confirmEditScope('all')">
+                    <button :class="courseToDelete ? 'button error' : 'button'" @click="confirmEditScope('all')">
                         Apply to all weeks
                     </button>
                 </div>
@@ -1111,6 +1130,13 @@ function navigateToUpload() {
                 <div :class="$style.modalActions">
                     <button class="button" @click="cancelEditScope">Back</button>
                 </div>
+            </div>
+        </div>
+
+        <div v-if="isImporting" :class="$style.modalOverlay">
+            <div :class="$style.modalContent" style="text-align: center;">
+                <h3>Importing Timetable...</h3>
+                <p>Generating your calendar, please wait.</p>
             </div>
         </div>
     </div>

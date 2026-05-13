@@ -227,14 +227,14 @@ class PageController extends Controller {
     #[NoCSRFRequired]
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
-    public function deleteActivity(int|string $id): DataResponse {
+    public function deleteActivity(int|string $id, string $scope = 'current'): DataResponse {
         $user = $this->userSession->getUser();
         if($user === null) {
             return new DataResponse(['error' => 'User not logged in.'], 403);
         }
         $userId = $user->getUID();
         try {
-            $this->activityService->deleteActivity((int)$id, $userId);
+            $this->activityService->deleteActivity((int)$id, $userId, $scope);
             return new DataResponse(['success' => true]);
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to delete activity: ' . $e->getMessage()], 500);

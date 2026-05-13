@@ -114,13 +114,21 @@ class ActivityService {
      * Verifies if the activity with the given id belongs to the user and then deletes it. If the activity is not found or does not belong to the user, an exception is thrown.
      * @param int $id
      * @param string $userId
+     * @param string $scope
      */
-    public function deleteActivity(int $id, string $userId): void {
+    public function deleteActivity(int $id, string $userId, string $scope = 'current'): void {
         try {
             $activityId = (int)$id;
             $activity = $this->findActivityForUserById($userId, $activityId);
             if ($activity) {
-                $this->mapper->delete($activity);
+                if ($scope === 'all') {
+                    $matchingActivities = $this->findMatchingActivitiesForUser($userId, $activity);
+                    foreach ($matchingActivities as $matchingActivity) {
+                        $this->mapper->delete($matchingActivity);
+                    }
+                } else {
+                    $this->mapper->delete($activity);
+                }
             } else {
                 throw new Exception("Activity not found for deletion!");
             }
