@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { generateUrl } from '@nextcloud/router';
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 const props = defineProps({
     user: {
@@ -10,6 +10,40 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['goToView'])
+
+const selectedMonth = ref(new Date().getMonth())
+const selectedYear = ref(new Date().getFullYear())
+
+const documentUserName = ref(props.user)
+
+watch(() => props.user, (newVal) => {
+    if (!documentUserName.value) {
+        documentUserName.value = newVal
+    }
+}, { immediate: true })
+
+const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+]
+
+const monthOptions = computed(() => monthNames.map((label, index) => ({ label, value: index })))
+
+const yearOptions = computed(() => {
+    const currentYearNum = new Date().getFullYear()
+    const baseYear = selectedYear.value || currentYearNum
+    const years = new Set<number>()
+
+    for (let year = baseYear - 5; year <= baseYear + 5; year++) {
+        years.add(year)
+    }
+
+    years.add(currentYearNum)
+    years.add(selectedYear.value)
+
+    return Array.from(years).sort((left, right) => left - right)
+})
+
 
 const observations = ref<string[]>([])
 
@@ -26,22 +60,34 @@ function removeObservation(index: number) {
 // the backend (DocumentDataService) can then parse the observations from the query parameters and include them in the generated document
 async function downloadAnnex() {
     // filter out empty observations
+    const params = new URLSearchParams()
+    params.append('month', String(selectedMonth.value + 1))
+    params.append('year', String(selectedYear.value))
+    params.append('userName', documentUserName.value)
+
     const validObs = observations.value.filter(obs => obs.trim() !== '')
-
-    // using Nextcloud's generateUrl to create the download URL for the annex, including observations as query parameters if they exist
-    // if URL would have been hardcoded, the app could break if Nextcloud is installed in a subdirectory or if the app's route changes, so generateUrl ensures it always points to the correct endpoint
-    let downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/annex')
-
     if(validObs.length > 0) {
-        downloadUrl += '?observations=' + encodeURIComponent(JSON.stringify(validObs))
+        params.append('observations', JSON.stringify(validObs))
     }
 
+    const downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/annex') + '?' + params.toString()
     // trigger the download by navigating to the generated URL
     window.location.href = downloadUrl
 }
 
 async function downloadMonthlyTimesheet() {
-    // to be implemented
+    const params = new URLSearchParams()
+    params.append('month', String(selectedMonth.value + 1))
+    params.append('year', String(selectedYear.value))
+    params.append('userName', documentUserName.value)
+
+    // This is a placeholder for the actual implementation
+    const downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/monthly-timesheet') + '?' + params.toString()
+    
+    // Since the endpoint is not ready, we show an alert.
+    // When ready, the line below can be uncommented.
+    // window.location.href = downloadUrl;
+    alert('This feature is not yet implemented.')
 }
 
 function navigateToView() {
@@ -64,6 +110,51 @@ function navigateToView() {
             </button>
         </div>
 
+        <div :class="$style.cardsWrapper">
+            <div :class="$style.docCard">
+                <div class="icon-file" :class="$style.docIcon"></div>
+                <h3>Timesheet Annex</h3>
+                <p>Generates the annex with a breakdown of activities by time intervals and days.</p>
+                <button class="button primary" @click="downloadAnnex">Download Excel</button>
+            </div>
+            <div :class="$style.docCard">
+                <div class="icon-calendar-dark" :class="$style.docIcon"></div>
+                <h3>Monthly Timesheet</h3>
+                <p>Generates the monthly timesheet with a breakdown of activities by time intervals and days.</p>
+                <button class="button primary" @click="downloadMonthlyTimesheet">Download Excel</button>
+            </div>
+        </div>
+
+        <div :class="$style.settingsSection">
+            <h3 style="margin-top: 0;">Document Settings</h3>
+             <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
+                    You can change the name, month, or year associated with the generated document.
+             </p>
+            <div :class="$style.settingsFlex">
+                <div :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
+                    <label :class="$style.periodLabel">Name on Document</label>
+                    <input type="text" :class="$style.periodInput" v-model="documentUserName" />
+                </div>
+                <div :class="$style.periodGroup" style="flex: 1; min-width: 150px;">
+                    <label :class="$style.periodLabel">Month</label>
+                    <select :class="$style.periodInput" v-model="selectedMonth">
+                        <option v-for="option in monthOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                </div>
+                <div :class="$style.periodGroup" style="flex: 1; min-width: 150px;">
+                    <label :class="$style.periodLabel">Year</label>
+                    <select :class="$style.periodInput" v-model="selectedYear">
+                        <option v-for="year in yearOptions" :key="year" :value="year">
+                            {{ year }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+
         <div :class="$style.observationsSection">
             <h3 style="margin-top: 0;">Custom observations</h3>
             <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
@@ -83,21 +174,6 @@ function navigateToView() {
             <button class="button" @click="addObservation" style="margin-top: 8px;">
                 &plus; Add Observation
             </button>
-        </div>
-
-        <div :class="$style.cardsWrapper">
-            <div :class="$style.docCard">
-                <div class="icon-file" :class="$style.docIcon"></div>
-                <h3>Timesheet Annex</h3>
-                <p>Generates the annex with a breakdown of activities by time intervals and days.</p>
-                <button class="button primary" @click="downloadAnnex">Download Excel</button>
-            </div>
-            <div :class="$style.docCard">
-                <div class="icon-calendar-dark" :class="$style.docIcon"></div>
-                <h3>Monthly Timesheet</h3>
-                <p>Generates the monthly timesheet with a breakdown of activities by time intervals and days.</p>
-                <button class="button primary" @click="downloadMonthlyTimesheet">Download Excel</button>
-            </div>
         </div>
     </div>
 </template>
@@ -145,6 +221,7 @@ function navigateToView() {
     display: flex;
     gap: 24px;
     flex-wrap: wrap;
+    margin-bottom: 24px;
 }
 
 .docCard {
@@ -184,4 +261,62 @@ function navigateToView() {
     line-height: 1.4;
     flex-grow: 1;
 }
+
+.settingsSection {
+    background-color: var(--color-background-dark, #27272e);
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-large, 8px);
+    padding: 24px;
+    margin-bottom: 24px;
+}
+
+.settingsFlex {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+}
+
+.periodGroup {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.periodLabel {
+    font-weight: bold;
+    color: var(--color-main-text, #fff);
+}
+
+.periodInput {
+    width: 100% !important;
+    max-width: 100% !important; 
+    min-height: 40px;
+    box-sizing: border-box;
+    
+    padding: 8px 32px 8px 12px !important; 
+    
+    border-radius: 4px;
+    border: 1px solid var(--color-border, #444);
+    background: var(--color-main-background, #181822);
+    color: var(--color-main-text, #fff);
+    font-size: 14px;
+
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.periodLabel {
+    font-weight: bold;
+    color: var(--color-main-text, #fff);
+}
+
+.periodSelect {
+    padding: 10px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border, #444);
+    background: var(--color-main-background, #181822);
+    color: var(--color-main-text, #fff);
+}
+
 </style>

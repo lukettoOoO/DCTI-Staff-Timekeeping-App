@@ -108,6 +108,25 @@ function getWeekKey(year: number, month: number, weekIndex: number): string {
     return `${year}-${month + 1}-${weekIndex}`
 }
 
+function isFixedHoliday(date: Date): boolean {
+    const month = date.getMonth() + 1
+    const day = date.getDate()
+    const fixedHolidays = [
+        '1-1', '1-2', '1-6', '1-7', '1-24', '5-1', '6-1', 
+        '8-15', '11-30', '12-1', '12-25', '12-26'
+    ]
+    return fixedHolidays.includes(`${month}-${day}`)
+}
+
+function isValidTargetDay(year: number, month: number, weekIndex: number, dayName: string): boolean {
+    const weeks = getWeeksForMonth(year, month)
+    const week = weeks[weekIndex]
+    if (!week) return false
+    const dayIndex = daysOfWeek.indexOf(dayName)
+    const date = addDays(week.start, dayIndex)
+    return date.getMonth() === month && !isFixedHoliday(date)
+}
+
 const weekOptions = computed(() => getWeeksForMonth(currentYear.value, currentMonth.value))
 
 const safeSelectedWeekIndex = computed(() => {
@@ -125,20 +144,33 @@ const calendarDays = computed(() => {
         return daysOfWeek.map((dayName) => ({
             key: dayName,
             name: dayName,
-            dateLabel: ''
+            dateLabel: '',
+            fullDateLabel: '',
+            isCurrentMonth: true,
+            isHoliday: false,
+            isValid: true
         }))
     }
 
     return daysOfWeek.map((dayName, index) => {
         const date = addDays(selectedWeek.value!.start, index)
+        const isCurrent = date.getMonth() === currentMonth.value
+        const isHoliday = isFixedHoliday(date)
 
         return {
             key: dayName,
             name: dayName,
             dateLabel: formatShortDate(date),
-            fullDateLabel: formatLongDate(date)
+            fullDateLabel: formatLongDate(date),
+            isCurrentMonth: isCurrent,
+            isHoliday: isHoliday,
+            isValid: isCurrent && !isHoliday
         }
     })
+})
+
+const validDaysForCurrentWeek = computed(() => {
+    return calendarDays.value.filter(d => d.isValid).map(d => d.key)
 })
 
 const monthOptions = computed(() => monthNames.map((label, index) => ({ label, value: index })))
@@ -238,8 +270,10 @@ async function fetchCoursesFromDB() {
                         for (let month = 0; month < 12; month++) {
                             const weeksCount = getWeeksForMonth(year, month).length
                             for (let w = 0; w < weeksCount; w++) {
-                                const weekKey = getWeekKey(year, month, w)
-                                coursesToBulkSave.push({ ...ua, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
+                                if (isValidTargetDay(year, month, w, ua.day)) {
+                                    const weekKey = getWeekKey(year, month, w)
+                                    coursesToBulkSave.push({ ...ua, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
+                                }
                             }
                         }
                     }
@@ -521,8 +555,10 @@ async function persistActivity() {
                 for (let month = 0; month < 12; month++) {
                     const weeksCount = getWeeksForMonth(year, month).length
                     for (let w = 0; w < weeksCount; w++) {
-                        const weekKey = getWeekKey(year, month, w)
-                        coursesToBulkSave.push({ ...newActivity.value, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
+                        if (isValidTargetDay(year, month, w, newActivity.value.day!)) {
+                            const weekKey = getWeekKey(year, month, w)
+                            coursesToBulkSave.push({ ...newActivity.value, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
+                        }
                     }
                 }
             }
@@ -655,6 +691,9 @@ async function initializeCourses() {
                 for (let month = 0; month < 12; month++) {
                     const weeksCount = getWeeksForMonth(year, month).length
                     for (let w = 0; w < weeksCount; w++) {
+                        if (!isValidTargetDay(year, month, w, ec.day)) {
+                            continue
+                        }
                         const weekKey = getWeekKey(year, month, w)
                         
                         const weekCourses = coursesByWeek.get(weekKey) || []
@@ -753,7 +792,7 @@ function openGenericAddModal() {
         activity: '',
         type: 'Curs',
         location: '',
-        day: 'Monday',
+        day: validDaysForCurrentWeek.value[0] || 'Monday',
         start_time: '08:00',
         end_time: '09:00',
         duration_hours: 1,
@@ -1019,7 +1058,10 @@ function navigateToUpload() {
                         <th :class="$style.timeColumn">Hour \ Day</th>
                         <th v-for="day in calendarDays" :key="day.key" :class="$style.dayColumn">
                             <div>{{ day.name }}</div>
-                            <div :class="$style.dayDate">{{ day.dateLabel }}</div>
+                            <div :class="$style.dayDate">
+                                {{ day.dateLabel }}
+                                <span v-if="day.isHoliday" style="color: var(--color-error, #e9322d); font-size: 10px; display: block;">(Holiday)</span>
+                            </div>
                         </th>
                     </tr>
                 </thead>
@@ -1030,19 +1072,19 @@ function navigateToUpload() {
                         <td 
                             v-for="day in calendarDays" 
                             :key="day.key" 
-                            :class="[$style.calendarCell, hoveredCell === day.key + time ? $style.calendarCellHovered : '']"
-                            @click="openAddModal(day.key, time)"
-                            @mouseenter="hoveredCell = day.key + time"
+                            :class="[$style.calendarCell, hoveredCell === day.key + time && day.isValid ? $style.calendarCellHovered : '', !day.isValid ? $style.disabledCell : '']"
+                            @click="day.isValid ? openAddModal(day.key, time) : null"
+                            @mouseenter="day.isValid ? (hoveredCell = day.key + time) : null"
                             @mouseleave="hoveredCell = null"
-                            @dragenter.prevent="hoveredCell = day.key + time"
+                            @dragenter.prevent="day.isValid ? (hoveredCell = day.key + time) : null"
                             @dragover.prevent
-                            @drop="onDrop($event, day.key, time); hoveredCell = null"
+                            @drop="day.isValid ? onDrop($event, day.key, time) : null; hoveredCell = null"
                         >
                             
                             <!-- if there is an activity at this time slot, display it -->
                              <template v-for="course in [getCourseAtSlot(day.key, time)]" :key="day.key + time + 'wrapper'">
                                  <div 
-                                    v-if="course" 
+                                    v-if="course && day.isValid" 
                                     :class="$style.courseCard"
                                     :style="getCardStyle(course)"
                                     draggable="true"
@@ -1116,7 +1158,7 @@ function navigateToUpload() {
                     <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
                         <label>Day:</label>
                         <select v-model="newActivity.day">
-                            <option v-for="d in daysOfWeek" :key="d" :value="d">{{ d }}</option>
+                            <option v-for="d in validDaysForCurrentWeek" :key="d" :value="d">{{ d }}</option>
                         </select>
                     </div>
 
@@ -1351,6 +1393,15 @@ function navigateToUpload() {
     background-color: #2c2c35;
     outline: 2px solid #0082c9;
     outline-offset: -2px;
+}
+
+.disabledCell {
+    background: repeating-linear-gradient(45deg, #1c1c22, #1c1c22 10px, #222228 10px, #222228 20px);
+    cursor: not-allowed;
+}
+
+.disabledCell:hover {
+    outline: none !important;
 }
 
 .courseCard {

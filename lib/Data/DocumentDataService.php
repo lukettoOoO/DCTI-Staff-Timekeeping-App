@@ -10,6 +10,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class DocumentDataService {
     private ITempManager $tempManager;
@@ -19,13 +20,54 @@ class DocumentDataService {
     }
 
     /**
+     * Calculates the week intervals for a given month.
+     * Week 1 always starts with the monday that precedes or matches the date of 1st of the month.
+     */
+    private function getWeeksForMonth(int $year, int $month): array {
+        $weeks = [];
+        // find first day of the month
+        $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
+        $lastDayOfMonth = (clone $firstDayOfMonth)->modify('last day of this month');
+
+        $currentStart = clone $firstDayOfMonth;
+        // if first day is not monday, going back to last day of monday
+        $dayOfWeek = (int)$currentStart->format('N');
+        if ($dayOfWeek !== 1) {
+            $currentStart->modify('last monday');
+        }
+
+        $weekIndex = 0;
+        // continue adding weeks as long as the monday of the current week is in the requested month (or earlier)
+        while ($currentStart <= $lastDayOfMonth) {
+            $weekDates = [];
+            $dayIterator = clone $currentStart;
+            for ($i = 0; $i < 7; $i++) {
+                $weekDates[] = clone $dayIterator;
+                $dayIterator->modify('+1 day');
+            }
+            $weeks[] = [
+                'index' => $weekIndex,
+                'key' => "{$year}-{$month}-{$weekIndex}", // this key matches week_key in db
+                'dates' => $weekDates
+            ];
+
+            $currentStart->modify('+7 days');
+            $weekIndex++;
+        }
+
+        return $weeks;
+
+    }
+
+
+    /**
      * Generates the annex template in Excel format based on the provided activities, observations and user name. 
      * The generated file is saved as a temporary file and its path is returned.
      * @param array $activities - an array of activities to be included in the template, each activity is an associative array with properties like 'day', 'start_time', 'duration_hours', 'type', etc.
      * @param array|string $observations - either a string with a single observation or an array of multiple observations to be included in the template
      * @param string|array $userName - either a string with the user's name or an array containing the user's name as its first element
      */
-    public function generateAnnexTemplate(array $activities, array|string $observations = [], string|array $userName = '') {
+    public function generateAnnexTemplate(array $activities, array|string $observations = [], string|array $userName = '', ?int $month = null, ?int $year = null) {
         if (is_string($observations) && is_array($userName)) {
             $resolvedUserName = $observations;
             $resolvedObservations = $userName;
@@ -34,14 +76,51 @@ class DocumentDataService {
             $resolvedObservations = is_array($observations) ? $observations : [];
         }
 
+        if($month === null) {
+            $month = (int)date('n');
+        }
+        if($year === null) {
+            $year = (int)date('Y');
+        }
+
+        $weeks = $this->getWeeksForMonth($year, $month);
         $spreadsheet = new Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('TCMDD-sapt-1');
+
+        // iterating through each week and creating a separate sheet
+        foreach ($weeks as $index => $week) {
+            if($index === 0) {
+                // for first week get the default created sheet
+                $sheet = $spreadsheet->getActiveSheet();
+            } else {
+                // creating new sheets for the rest of the weeks
+                $sheet = $spreadsheet->createSheet();
+            }
+            $sheet->setTitle('TCMDD-sapt-' . ($index + 1));
+
+            // creating template and filling in the data for the current sheet
+            $this->buildSheet($sheet, $week, $month, $year, $resolvedUserName, $resolvedObservations, $activities);
+        }
+
+        // setting the Excel file to always open with first sheet active
+        $spreadsheet->setActiveSheetIndex(0);
+
+        // save temp file
+        $tempFile = $this->tempManager->getTemporaryFile('.xlsx');
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($tempFile);
+
+        return $tempFile;
+    }
+
+    /**
+     * Builds visual layout of the sheet while filling in the data. (for only one week)
+     */
+    private function buildSheet(Worksheet $sheet, array $week, int $month, int $year, string $userName, array $observations, array $activities) {
         $sheet->getRowDimension(4)->setRowHeight(40);
         $sheet->getRowDimension(7)->setRowHeight(30);
-        $sheet->getRowDimension(8)->setRowHeight(25);
+        $sheet->getRowDimension(8)->setRowHeight(35);
 
-        $spreadsheet->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
+        $sheet->getParent()->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
 
         // set column widths
         $sheet->getColumnDimension('A')->setWidth(18);
@@ -65,9 +144,15 @@ class DocumentDataService {
         $sheet->getStyle('C4')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         // month
+        $months = [
+            1 => 'IANUARIE', 2 => 'FEBRUARIE', 3 => 'MARTIE', 4 => 'APRILIE',
+            5 => 'MAI', 6 => 'IUNIE', 7 => 'IULIE', 8 => 'AUGUST',
+            9 => 'SEPTEMBRIE', 10 => 'OCTOMBRIE', 11 => 'NOIEMBRIE', 12 => 'DECEMBRIE'
+        ];
         $sheet->mergeCells('E5:F5');
-        $sheet->setCellValue('E5', '***LUNA***'); // to be changed
+        $sheet->setCellValue('E5', $months[$month] . ' ' . $year);
         $sheet->getStyle('E5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('E5')->getFont()->setBold(true);
 
         // table header
         $sheet->mergeCells('A7:B8');
@@ -89,26 +174,41 @@ class DocumentDataService {
         $sheet->getStyle('K9')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         // days of week
-        $days = ['***Luni***', '***Marți***', '***Miercuri***', '***Joi***', '***Vineri***', '***Sâmbătă***', '***Duminică***']; // (to be changed) will be replaced with: 23 feb., 24 feb.,  
-        $col = 'D';
-        foreach($days as $day) {
-            $sheet->setCellValue($col .'8', $day);
+        $days = ['Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă', 'Duminică'];
+        $shortMonths = [1 => 'ian.', 2 => 'feb.', 3 => 'mar.', 4 => 'apr.', 5 => 'mai', 6 => 'iun.', 7 => 'iul.', 8 => 'aug.', 9 => 'sept.', 10 => 'oct.', 11 => 'nov.', 12 => 'dec.'];
+        $holidays = ['01-01', '01-02', '01-06', '01-07', '01-24', '05-01', '06-01', '08-15', '11-30', '12-01', '12-25', '12-26'];
+        $colLetters = ['D', 'E', 'F', 'G', 'H', 'I', 'J'];
+        foreach ($week ['dates'] as $i => $dateObj) {
+            $col = $colLetters[$i];
+            $dayLabel = $days[$i] . "\n" . $dateObj->format('d') . ' ' . $shortMonths[(int)$dateObj->format('n')];
+            $sheet->setCellValue($col . '8', $dayLabel);
             $sheet->getStyle($col . '8')->getFont()->setBold(true);
-            $col++;
-        }
+            $sheet->getStyle($col . '8')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }        
 
         // time slots and filling with data
         $times = ['08-09','09-10','10-11','11-12','12-13','13-14','14-15','15-16','16-17','17-18','18-19','19-20','20-21','21-22'];
         $sheet->mergeCells('A9:B22');
-        $sheet->setCellValue('A9', $resolvedUserName !== '' ? $resolvedUserName : "Nume și prenume\ncadru didactic");
+        $sheet->setCellValue('A9', $userName !== '' ? $userName : "Nume și prenume\ncadru didactic");
 
         $row = 9;
         foreach($times as $time) {
             $sheet->setCellValue('C' . $row, $time);
-            foreach (range('D', 'J') as $c) {
-                $sheet->setCellValue($c . $row, '-');
-                $fontColor = ($c === 'I' || $c === 'J') ? '800080' : '0000FF';
-                $sheet->getStyle($c . $row)->getFont()->getColor()->setARGB($fontColor);
+            
+            foreach ($week['dates'] as $i => $dateObj) {
+                $col = $colLetters[$i];
+                
+                $isOtherMonth = (int)$dateObj->format('n') !== $month;
+                $isHoliday = in_array($dateObj->format('m-d'), $holidays);
+                
+                if ($isHoliday) {
+                    $sheet->setCellValue($col . $row, '-');
+                } else {
+                    $sheet->setCellValue($col . $row, '-');
+                }
+                
+                $fontColor = ($col === 'I' || $col === 'J') ? '800080' : '0000FF';
+                $sheet->getStyle($col . $row)->getFont()->getColor()->setARGB($fontColor);
             }
             $row++;
         }
@@ -128,12 +228,26 @@ class DocumentDataService {
         $dailyTotals = ['D' => 0, 'E' => 0, 'F' => 0, 'G' => 0, 'H' => 0, 'I' => 0, 'J' => 0];
         $nonWorkingAbbreviations =['CO', 'CME', 'CFS', 'CCC', 'CMA', 'ABS', '-'];
 
+        $weekActivities = array_filter($activities, function($a) use ($week) {
+            return $a['week_key'] === $week['key'] || $a['week_key'] === null;
+        });
+
         // fill activities
-        foreach ($activities as $act) {
+        foreach ($weekActivities as $act) {
             $dayName = $act['day'];
             if(!isset($dayColumnMap[$dayName])) {
                 continue;
             }
+
+            $dayIndex = array_search($dayName, array_keys($dayColumnMap));
+            $dateObj = $week['dates'][$dayIndex];
+
+            $isOtherMonth = (int)$dateObj->format('n') !== $month;
+            $isHoliday = in_array($dateObj->format('m-d'), $holidays);
+            if ($isOtherMonth || $isHoliday) {
+                continue;
+            }
+
 
             $colLetter = $dayColumnMap[$dayName];
             $time = $act['start_time'] ?? '08:00';
@@ -219,6 +333,14 @@ class DocumentDataService {
         $sheet->getStyle('D9:H22')->applyFromArray($bgOrange);
         $sheet->getStyle('I9:J22')->applyFromArray($bgPink);
 
+        $bgGray = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'E7E6E6']]];
+        foreach ($week['dates'] as $i => $dateObj) {
+            if ((int)$dateObj->format('n') !== $month) {
+                $col = $colLetters[$i];
+                $sheet->getStyle($col . '9:' . $col . '22')->applyFromArray($bgGray);
+            }
+        }
+
         $bgYellow = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFF00']]];
         $sheet->getStyle('L8:L23')->applyFromArray($bgYellow);
 
@@ -227,7 +349,7 @@ class DocumentDataService {
         $sheet->getStyle('A25')->getFont()->setBold(true)->getColor()->setARGB('FF0000');
         $sheet->getStyle('A25')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
-        $allObservations = array_merge(['Cine a fost in delegație, să NU uite să completeze.'], $resolvedObservations);
+        $allObservations = array_merge(['Cine a fost in delegație, să NU uite să completeze.'], $observations);
         
         $startRow = 25;
         foreach ($allObservations as $index => $observation) {
@@ -242,12 +364,5 @@ class DocumentDataService {
             $sheet->getStyle('D' . $row)->getFont()->setBold(true)->getColor()->setARGB('FF0000');
             $sheet->getStyle('D' . $row . ':K' . $row)->getAlignment()->setWrapText(true);
         }
-
-        // save temp file
-        $tempFile = $this->tempManager->getTemporaryFile('.xlsx');
-        $writer = new Xlsx($spreadsheet);
-        $writer->save($tempFile);
-
-        return $tempFile;
     }
 }

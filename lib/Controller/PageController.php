@@ -69,7 +69,10 @@ class PageController extends Controller {
             return new DataDownloadResponse('', '', 'text/plain');
         }
 
-        $username = $user->getDisplayName();
+        $username = $this->request->getParam('userName', $user->getDisplayName());
+        if (trim($username) === '') {
+            $username = $user->getDisplayName();
+        }
         $userId = $user->getUID();
 
 		// extract observations sent from vue from url parameter (if any)
@@ -82,11 +85,16 @@ class PageController extends Controller {
             }
         }
 
+        // extract month and year from frontend request
+        // using by default current year and month
+        $month = (int)$this->request->getParam('month', date('n'));
+        $year = (int)$this->request->getParam('year', date('Y'));
+
         // extract all activities for the user to include in the annex
         $activities = $this->activityService->getActivitiesForUser($userId);
 
         // send to document service to generate the annex template with the activities and observations
-        $filePath = $this->documentDataService->generateAnnexTemplate($activities, $observations, $username);
+        $filePath = $this->documentDataService->generateAnnexTemplate($activities, $observations, $username, $month, $year);
 
         $fileContent = file_get_contents($filePath);
         unlink($filePath); // delete temp file
