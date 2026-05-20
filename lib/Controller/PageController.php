@@ -104,6 +104,49 @@ class PageController extends Controller {
         return new DataDownloadResponse($fileContent, $fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
+    /**
+     * Generates and provides data for the monthly timesheet document for download.
+     */
+    #[NoCSRFRequired]
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'GET', url: '/download/monthly-timesheet')]
+    public function downloadMonthlyTimesheet(): DataDownloadResponse {
+        $user = $this->userSession->getUser();
+        if($user === null) {
+            return new DataDownloadResponse('', '', 'text/plain');
+        }
+
+        $username = $this->request->getParam('userName', $user->getDisplayName());
+        if(trim($username) === '') {
+            $username = $user->getDisplayName();
+        }
+        $userId = $user->getUID();
+
+        $observations = [];
+        $obsParam = $this->request->getParam('observations', '');
+        if ($obsParam !== '') {
+            $decoded = json_decode($obsParam, true);
+            if (is_array($decoded)) {
+                $observations = $decoded;
+            }
+        }
+
+        $month = (int)$this->request->getParam('month', date('n'));
+        $year = (int)$this->request->getParam('year', date('Y'));
+        $academicRank = $this->request->getParam('academicRank', '');
+
+        $activities = $this->activityService->getActivitiesForUser($userId);
+
+        $filePath = $this->documentDataService->generateMonthlyTimesheetTemplate($activities, $observations, $username, $month, $year, $academicRank);
+
+        $fileContent = file_get_contents($filePath);
+        unlink($filePath);
+
+        $fileName = 'Pontaj_' . $month . '_' . $year . '_' . str_replace(' ', '_', $username) . '.xlsx';
+
+        return new DataDownloadResponse($fileContent, $fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
 	/**
 	 * Get activities using GET request.
 	 * @NoCSRFRequired

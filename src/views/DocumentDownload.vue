@@ -16,6 +16,17 @@ const selectedYear = ref(new Date().getFullYear())
 
 const documentUserName = ref(props.user)
 
+const rankOptions = [
+    { label: 'Assistant Professor (asistent universitar)', value: 'asistent universitar' },
+    { label: 'Lecturer (șef de lucrări)', value: 'șef de lucrări' },
+    { label: 'Associate Professor (conferențiar universitar)', value: 'conferențiar universitar' },
+    { label: 'Professor (profesor universitar)', value: 'profesor universitar' },
+    { label: 'Other... (Altul...)', value: 'other' }
+]
+const selectedRank = ref('asistent universitar')
+const customRank = ref('')
+const finalRank = computed(() => selectedRank.value === 'other' ? customRank.value : selectedRank.value)
+
 watch(() => props.user, (newVal) => {
     if (!documentUserName.value) {
         documentUserName.value = newVal
@@ -64,6 +75,7 @@ async function downloadAnnex() {
     params.append('month', String(selectedMonth.value + 1))
     params.append('year', String(selectedYear.value))
     params.append('userName', documentUserName.value)
+    params.append('academicRank', finalRank.value)
 
     const validObs = observations.value.filter(obs => obs.trim() !== '')
     if(validObs.length > 0) {
@@ -80,14 +92,16 @@ async function downloadMonthlyTimesheet() {
     params.append('month', String(selectedMonth.value + 1))
     params.append('year', String(selectedYear.value))
     params.append('userName', documentUserName.value)
+    params.append('academicRank', finalRank.value)
 
-    // This is a placeholder for the actual implementation
+    const validObs = observations.value.filter(obs => obs.trim() !== '')
+    if(validObs.length > 0) {
+        params.append('observations', JSON.stringify(validObs))
+    }
+
     const downloadUrl = generateUrl('/apps/dctistafftimekeepingapp/download/monthly-timesheet') + '?' + params.toString()
     
-    // Since the endpoint is not ready, we show an alert.
-    // When ready, the line below can be uncommented.
-    // window.location.href = downloadUrl;
-    alert('This feature is not yet implemented.')
+    window.location.href = downloadUrl;
 }
 
 function navigateToView() {
@@ -134,6 +148,18 @@ function navigateToView() {
                 <div :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
                     <label :class="$style.periodLabel">Name on Document</label>
                     <input type="text" :class="$style.periodInput" v-model="documentUserName" />
+                </div>
+                <div :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
+                    <label :class="$style.periodLabel">Academic Rank</label>
+                    <select :class="$style.periodInput" v-model="selectedRank">
+                        <option v-for="option in rankOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                </div>
+                <div v-if="selectedRank === 'other'" :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
+                    <label :class="$style.periodLabel">Custom Rank</label>
+                    <input type="text" :class="$style.periodInput" v-model="customRank" placeholder="e.g. Cercetător științific..." />
                 </div>
                 <div :class="$style.periodGroup" style="flex: 1; min-width: 150px;">
                     <label :class="$style.periodLabel">Month</label>

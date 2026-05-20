@@ -45,6 +45,8 @@
 
 	const emit = defineEmits(['goToView', 'fileUploaded']) // emit an event to navigate to the next step (TimetableView) or to notify parent component that file was uploaded and courses data is ready
 
+	const showInfoModal = ref(false)
+
 	// simple toast function to show temporary messages to the user, for ex. after claiming a course or if there's an error
 	function showToast(message: string) {
 		const toast = document.createElement("div");
@@ -486,7 +488,13 @@
 
 <template>
 	<div :class="$style.formContainer">
-		<h2>Upload a timetable .xlsx file</h2>
+		<br></br>
+		<div style="display: flex; align-items: center; gap: 12px;">
+			<h2 style="margin: 0;">Upload a timetable .xlsx file</h2>
+			<button type="button" class="button" @click="showInfoModal = true" title="Timetable Format Info" style="padding: 4px 10px; border-radius: 50%; font-weight: bold; font-size: 14px;">
+				ℹ
+			</button>
+		</div>
 		<p>Please select an Excel file to extract the timetable data.</p>
 		
 		<form method="post" enctype="multipart/form-data" @submit.prevent="submitForm" :class="$style.form">
@@ -651,6 +659,34 @@
 				</table>
 			</div>
 		</div> 
+
+		<!-- Info Modal -->
+		<div v-if="showInfoModal" :class="$style.modalOverlay">
+			<div :class="$style.modalContent">
+				<h3 style="margin-top: 0;">Ideal Timetable Format</h3>
+				<p style="font-size: 14px; line-height: 1.5; margin-bottom: 12px;">
+					To ensure the timetable data is extracted correctly and completely, please use the following format for the activities in your Excel file:
+				</p>
+				<div style="background: var(--color-background-dark, #27272e); padding: 12px; border-radius: 6px; border: 1px solid var(--color-border, #444); font-family: monospace; margin-bottom: 16px;">
+					[Activity Name] ([Type]) [Staff Name], [Other details] sala [Location]
+				</div>
+				<ul style="font-size: 14px; line-height: 1.5; padding-left: 20px;">
+					<li><strong>Activity Name:</strong> E.g., "Baze de Date", "Introducere in Programare".</li>
+					<li><strong>Type:</strong> Must be inside parentheses. E.g., <code>(c)</code>, <code>(s)</code>, <code>(l)</code>, <code>(p)</code>, <code>(curs)</code>, <code>(seminar)</code>.</li>
+					<li><strong>Staff Name:</strong> The name of the teacher (titles like "prof.", "ș.l." are filtered out automatically).</li>
+					<li><strong>Location:</strong> Ideally preceded by the word "sala" or "room" (e.g., <code>sala SPM101</code>, <code>sala A101</code>).</li>
+				</ul>
+				<p style="font-size: 14px; font-weight: bold; margin-top: 16px;">Examples:</p>
+				<ul style="font-size: 13px; line-height: 1.5; padding-left: 20px; color: #aaa;">
+					<li>Introducere in Programare (c) Popescu Ion, sapt 1-7, sala A101</li>
+					<li>Baze de Date (s) Ionescu Maria sala SPM101</li>
+					<li>Sisteme de Operare (curs) Munteanu Vasile, luni 10-12 sala P14</li>
+				</ul>
+				<div style="display: flex; justify-content: flex-end; margin-top: 24px;">
+					<button type="button" class="button primary" @click="showInfoModal = false">Close</button>
+				</div>
+			</div>
+		</div>
 	</div>
 </template>
 
@@ -821,4 +857,22 @@
     background-color: var(--color-main-background, #fff);
 }
 
+.modalOverlay {
+    position: fixed;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0,0,0,0.6);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modalContent {
+    background: var(--color-main-background, #181822);
+    padding: 24px;
+    border-radius: 8px;
+    width: 500px;
+    border: 1px solid var(--color-border, #444);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+}
 </style>
