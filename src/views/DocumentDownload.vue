@@ -6,13 +6,21 @@ const props = defineProps({
     user: {
         type: String,
         default: ''
+    },
+    month: {
+        type: Number,
+        default: () => new Date().getMonth()
+    },
+    year: {
+        type: Number,
+        default: () => new Date().getFullYear()
     }
 })
 
 const emit = defineEmits(['goToView'])
 
-const selectedMonth = ref(new Date().getMonth())
-const selectedYear = ref(new Date().getFullYear())
+const selectedMonth = ref(props.month)
+const selectedYear = ref(props.year)
 
 const documentUserName = ref(props.user)
 
@@ -27,11 +35,32 @@ const selectedRank = ref('asistent universitar')
 const customRank = ref('')
 const finalRank = computed(() => selectedRank.value === 'other' ? customRank.value : selectedRank.value)
 
+const crtNumber = ref('1')
+
+// New Dynamic Holiday variables
+const orthodoxEasterDate = ref('')
+const catholicEasterDate = ref('')
+
+// Initialize standard dates once year loads
+watch(selectedYear, (newYear) => {
+    // Defaults targeted for reference (can be adjusted dynamically by the user)
+    orthodoxEasterDate.value = `${newYear}-04-12` 
+    catholicEasterDate.value = `${newYear}-04-05`
+}, { immediate: true })
+
 watch(() => props.user, (newVal) => {
     if (!documentUserName.value) {
         documentUserName.value = newVal
     }
 }, { immediate: true })
+
+watch(() => props.month, (newVal) => {
+    selectedMonth.value = newVal
+})
+
+watch(() => props.year, (newVal) => {
+    selectedYear.value = newVal
+})
 
 const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -57,6 +86,8 @@ const yearOptions = computed(() => {
 
 
 const observations = ref<string[]>([])
+// New Leave Intervals definition
+const leavePeriods = ref([{ start: '', end: '' }])
 
 function addObservation() {
     observations.value.push('')
@@ -65,6 +96,15 @@ function addObservation() {
 function removeObservation(index: number) {
     observations.value.splice(index, 1)
 }
+
+function addLeavePeriod() {
+    leavePeriods.value.push({ start: '', end: '' })
+}
+
+function removeLeavePeriod(index: number) {
+    leavePeriods.value.splice(index, 1)
+}
+
 
 // function to handle annex download, sending the observations as query parameters if they exist
 // it generates a URL like: /apps/dctistafftimekeepingapp/download/annex?observations=["obs1","obs2"]
@@ -76,6 +116,7 @@ async function downloadAnnex() {
     params.append('year', String(selectedYear.value))
     params.append('userName', documentUserName.value)
     params.append('academicRank', finalRank.value)
+    params.append('crtNumber', crtNumber.value)
 
     const validObs = observations.value.filter(obs => obs.trim() !== '')
     if(validObs.length > 0) {
@@ -93,6 +134,15 @@ async function downloadMonthlyTimesheet() {
     params.append('year', String(selectedYear.value))
     params.append('userName', documentUserName.value)
     params.append('academicRank', finalRank.value)
+    params.append('crtNumber', crtNumber.value)
+
+    if (orthodoxEasterDate.value) params.append('orthodoxEaster', orthodoxEasterDate.value)
+    if (catholicEasterDate.value) params.append('catholicEaster', catholicEasterDate.value)
+
+    const validLeaves = leavePeriods.value.filter(l => l.start !== '' && l.end !== '')
+    if(validLeaves.length > 0) {
+        params.append('leaves', JSON.stringify(validLeaves))
+    }
 
     const validObs = observations.value.filter(obs => obs.trim() !== '')
     if(validObs.length > 0) {
@@ -134,7 +184,7 @@ function navigateToView() {
             <div :class="$style.docCard">
                 <div class="icon-calendar-dark" :class="$style.docIcon"></div>
                 <h3>Monthly Timesheet</h3>
-                <p>Generates the monthly timesheet with a breakdown of activities by time intervals and days.</p>
+                <p>Generates the monthly timesheet with a breakdown of activities by time intervals and days. Also attaches a Holiday & Leaves overview sheet.</p>
                 <button class="button primary" @click="downloadMonthlyTimesheet">Download Excel</button>
             </div>
         </div>
@@ -161,6 +211,10 @@ function navigateToView() {
                     <label :class="$style.periodLabel">Custom Rank</label>
                     <input type="text" :class="$style.periodInput" v-model="customRank" placeholder="e.g. Cercetător științific..." />
                 </div>
+                <div :class="$style.periodGroup" style="flex: 1; min-width: 100px;">
+                    <label :class="$style.periodLabel">Nr. Crt.</label>
+                    <input type="text" :class="$style.periodInput" v-model="crtNumber" />
+                </div>
                 <div :class="$style.periodGroup" style="flex: 1; min-width: 150px;">
                     <label :class="$style.periodLabel">Month</label>
                     <select :class="$style.periodInput" v-model="selectedMonth">
@@ -180,6 +234,36 @@ function navigateToView() {
             </div>
         </div>
 
+        <div :class="$style.settingsSection">
+            <h3 style="margin-top: 0;">Leave Periods & Holidays</h3>
+            <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
+                Set dynamic holidays like Easter, and define your leave periods. Working days will be calculated automatically.
+            </p>
+
+            <div :class="$style.settingsFlex">
+                <div :class="$style.periodGroup" style="flex: 1; min-width: 200px;">
+                    <label :class="$style.periodLabel">Catholic Easter Date</label>
+                    <input type="date" :class="$style.periodInput" v-model="catholicEasterDate" />
+                </div>
+                <div :class="$style.periodGroup" style="flex: 1; min-width: 200px;">
+                    <label :class="$style.periodLabel">Orthodox Easter Date</label>
+                    <input type="date" :class="$style.periodInput" v-model="orthodoxEasterDate" />
+                </div>
+            </div>
+
+            <h4 style="margin-top: 24px; margin-bottom: 12px; color: #fff;">Leave Periods</h4>
+            <div v-for="(leave, index) in leavePeriods" :key="index" :class="$style.leaveItem">
+                <input type="date" v-model="leave.start" :class="$style.periodInput" />
+                <span style="color: white; margin: 0 8px;">to</span>
+                <input type="date" v-model="leave.end" :class="$style.periodInput" />
+                <button class="button error" @click="removeLeavePeriod(index)" style="margin-left: 12px;" title="Delete row">✖</button>
+            </div>
+            
+            <button class="button" @click="addLeavePeriod" style="margin-top: 8px;">
+                &plus; Add Leave Period
+            </button>
+        </div>
+
 
         <div :class="$style.observationsSection">
             <h3 style="margin-top: 0;">Custom observations</h3>
@@ -188,7 +272,6 @@ function navigateToView() {
             </p>
 
             <div v-for="(obs, index) in observations" :key="index" :class="$style.observationItem">
-                <!-- v-model is used for two-way data binding between the input and the observations array -->
                 <input 
                     type="text" 
                     v-model="observations[index]" 
@@ -343,6 +426,12 @@ function navigateToView() {
     border: 1px solid var(--color-border, #444);
     background: var(--color-main-background, #181822);
     color: var(--color-main-text, #fff);
+}
+
+.leaveItem {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
 }
 
 </style>

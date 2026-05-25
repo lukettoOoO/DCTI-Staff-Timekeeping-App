@@ -134,10 +134,23 @@ class PageController extends Controller {
         $month = (int)$this->request->getParam('month', date('n'));
         $year = (int)$this->request->getParam('year', date('Y'));
         $academicRank = $this->request->getParam('academicRank', '');
+        $crtNumber = $this->request->getParam('crtNumber', '1');
+        
+        $orthodoxEaster = $this->request->getParam('orthodoxEaster', '');
+        $catholicEaster = $this->request->getParam('catholicEaster', '');
+        
+        $leavesParam = $this->request->getParam('leaves', '[]');
+        $leaves = [];
+        if ($leavesParam !== '') {
+            $decodedLeaves = json_decode($leavesParam, true);
+            if (is_array($decodedLeaves)) {
+                $leaves = $decodedLeaves;
+            }
+        }
 
         $activities = $this->activityService->getActivitiesForUser($userId);
 
-        $filePath = $this->documentDataService->generateMonthlyTimesheetTemplate($activities, $observations, $username, $month, $year, $academicRank);
+        $filePath = $this->documentDataService->generateMonthlyTimesheetTemplate($activities, $observations, $username, $month, $year, $academicRank, $crtNumber, $orthodoxEaster, $catholicEaster, $leaves);
 
         $fileContent = file_get_contents($filePath);
         unlink($filePath);

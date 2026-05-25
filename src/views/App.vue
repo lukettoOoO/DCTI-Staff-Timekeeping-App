@@ -93,7 +93,11 @@ function handleGoToView(dataPayload) {
     openSidebar()
 }
 
-function handleGoToDownload() {
+function handleGoToDownload(dataPayload) {
+    if (dataPayload) {
+        if (dataPayload.month !== undefined) selectedMonth.value = dataPayload.month
+        if (dataPayload.year !== undefined) selectedYear.value = dataPayload.year
+    }
     activeTab.value = 'download'
     openSidebar()
 }
@@ -172,6 +176,8 @@ function handleGoToUpload() {
             <DocumentDownload 
                 v-if="activeTab === 'download'"
                 :user="loggedInUser"
+                :month="selectedMonth"
+                :year="selectedYear"
                 @goToView="handleGoToView"
             />
          </NcAppContent>

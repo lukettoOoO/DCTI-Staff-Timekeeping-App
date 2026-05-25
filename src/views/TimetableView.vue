@@ -957,7 +957,10 @@ async function resetCalendar() {
 }
 
 function navigateToDownload() {
-    emit('goToDownload')
+    emit('goToDownload', { 
+        month: currentMonth.value, 
+        year: currentYear.value 
+    })
 }
 
 function navigateToUpload() {
