@@ -6,11 +6,13 @@ namespace OCA\DCTIStaffTimekeepingApp\Data;
 
 use OCP\ITempManager;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
 class DocumentDataService {
     private ITempManager $tempManager;
@@ -320,6 +322,127 @@ class DocumentDataService {
         }
     }
 
+    /**
+     * Builds a compact "Luna" sheet with week intervals and DL dates (Duminică / Luni)
+     */
+    private function buildCustomMonthSheet(Worksheet $sheet, array $weeks, int $month, int $year) {
+        // default font for consistency with other sheets
+        $sheet->getParent()->getDefaultStyle()->getFont()->setName('Arial')->setSize(10);
+
+        // Top metadata (separate cells)
+        $sheet->setCellValue('A1', 'An');
+        $sheet->setCellValue('B1', $year);
+        $sheet->setCellValue('A2', 'Luna');
+        $sheet->setCellValue('B2', $month);
+        $firstDay = sprintf('%04d-%02d-01', $year, $month);
+        $sheet->setCellValue('A3', 'Prima zi din lună');
+        $sheet->setCellValue('B3', date('d.m.Y', strtotime($firstDay)));
+
+        // Styles for metadata
+        $sheet->getStyle('A1:A3')->getFont()->setBold(true);
+        $sheet->getStyle('A1:A3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('B1:B3')->getFont()->setBold(true);
+        $sheet->getStyle('B1:B3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $orangeFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFCE4D6']]];
+        $darkerOrangeFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF4B084']]];
+        $sheet->getStyle('B1')->applyFromArray($darkerOrangeFill);
+        $sheet->getStyle('B2')->applyFromArray($darkerOrangeFill);
+        $sheet->getStyle('B3')->applyFromArray($orangeFill);
+
+        // DL headers (row 6). Start at column B so table occupies B6..G8
+        $startCol = 'B';
+        $maxDL = 6;
+        $col = $startCol;
+        $dlHeaderFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE7E6E6']]];
+        $thinBorder = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => '000000']]]];
+        for ($i = 1; $i <= $maxDL; $i++) {
+            $sheet->setCellValue($col . '6', 'DL ' . $i);
+            $sheet->getStyle($col . '6')->getFont()->setBold(true);
+            $sheet->getStyle($col . '6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle($col . '6')->applyFromArray($dlHeaderFill);
+            $sheet->getStyle($col . '6')->applyFromArray($thinBorder);
+            $col++;
+        }
+
+        // Row labels Duminică / Luni moved to A7/A8 to leave row6 for headers
+        $sheet->setCellValue('A7', 'Duminică');
+        $sheet->setCellValue('A8', 'Luni');
+        $sheet->getStyle('A7:A8')->getFont()->setBold(true);
+        $sheet->getStyle('A7:A8')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
+
+        // Fill DL dates (row7 = Sunday, row8 = Monday). No fills, only orange bold font and thin borders.
+        $colIndex = Coordinate::columnIndexFromString($startCol);
+        $filled = 0;
+        foreach ($weeks as $week) {
+            if ($filled >= $maxDL) break;
+            $dates = $week['dates'];
+            $monday = $dates[0];
+            $sunday = $dates[6];
+
+            if ((int)$monday->format('n') !== $month && (int)$sunday->format('n') !== $month) {
+                continue;
+            }
+
+            $currentCol = Coordinate::stringFromColumnIndex($colIndex);
+            $sheet->setCellValue($currentCol . '7', $sunday->format('d.m.Y'));
+            $sheet->setCellValue($currentCol . '8', $monday->format('d.m.Y'));
+
+            $sheet->getStyle($currentCol . '7')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
+            $sheet->getStyle($currentCol . '8')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
+
+            // apply thin border around these two cells
+            $sheet->getStyle($currentCol . '7:' . $currentCol . '8')->applyFromArray($thinBorder);
+
+            $colIndex++;
+            $filled++;
+        }
+
+        // Zile header
+        $sheet->setCellValue('B10', 'Zile');
+        $sheet->getStyle('B10')->getFont()->setBold(true);
+
+        // Weeks list (starting from row 11 to leave row 9 empty/as is and row 10 for data)
+        $row = 11;
+        $weekIndex = 1;
+        foreach ($weeks as $week) {
+            $validDates = array_filter($week['dates'], function($d) use ($month) {
+                return (int)$d->format('n') === $month;
+            });
+            if (empty($validDates)) continue;
+
+            $firstValid = reset($validDates);
+            $lastValid = end($validDates);
+            $intervalLabel = $firstValid->format('d') . '…' . $lastValid->format('d');
+
+            $sheet->setCellValue('A' . $row, 'Săptămâna ' . $weekIndex);
+            $sheet->setCellValue('B' . $row, $intervalLabel);
+            
+            // Apply thin border to column B
+            $sheet->getStyle('B' . $row)->applyFromArray($thinBorder);
+            // Apply only right border to column A
+            $sheet->getStyle('A' . $row)->applyFromArray([
+                'borders' => [
+                    'right' => [
+                        'borderStyle' => Border::BORDER_THIN,
+                        'color' => ['argb' => '000000']
+                    ]
+                ]
+            ]);
+            // make interval visually orange
+            $sheet->getStyle('B' . $row)->getFont()->getColor()->setARGB('FFFF9900');
+            $sheet->getStyle('B' . $row)->applyFromArray($orangeFill);
+
+            $row++;
+            $weekIndex++;
+        }
+
+        // Column widths and alignment
+        $sheet->getColumnDimension('A')->setWidth(25);
+        $sheet->getColumnDimension('B')->setWidth(14);
+        foreach (range('C', 'H') as $c) $sheet->getColumnDimension($c)->setWidth(14);
+        $sheet->getStyle('A1:H' . ($row))->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+    }
+
 
     /**
      * Generates the annex template in Excel format based on the provided activities, observations and user name. 
@@ -386,7 +509,7 @@ class DocumentDataService {
         // set column widths
         $sheet->getColumnDimension('A')->setWidth(18);
         $sheet->getColumnDimension('B')->setWidth(18);
-        $sheet->getColumnDimension('C')->setWidth(12);
+        foreach (range('C', 'I') as $c) $sheet->getColumnDimension($c)->setWidth(14);
         foreach (range('D', 'J') as $col) {
             $sheet->getColumnDimension($col)->setWidth(11);
         }
@@ -800,16 +923,17 @@ class DocumentDataService {
             'Laborator' => 'G',
             'Proiect' => 'H',
 
-            'cap. A II' => 'T', 'cap. B' => 'T', 'cap. C' => 'T', 'Nu se aplică' => 'T'
+            'cap. A II' => 'T', 'cap. B' => 'T', 'cap. C' => 'T'
         ];
         
         $leaveTypes = [
-            'Concediu de odihnă' => 'CO',
-            'Concediu medical' => 'CME',
-            'Concediu fără salariu' => 'CFS',
-            'Concediu creștere copil' => 'CCC',
-            'Concediu de maternitate' => 'CMA',
-            'Absențe nemotivate' => 'ABS'
+            'Nu se aplică' => 'nu se aplică',
+            'Concediu de odihnă' => 'concediu de odihnă',
+            'Concediu medical' => 'concediu medical',
+            'Concediu fără salariu' => 'concediu fără salariu',
+            'Concediu creștere copil' => 'concediu creștere copil',
+            'Concediu de maternitate' => 'concediu de maternitate',
+            'Absențe nemotivate' => 'absențe nemotivate'
         ];
 
         $delegationTypes = ['Deplasare internă', 'Deplasare externă'];
@@ -1015,6 +1139,12 @@ class DocumentDataService {
             $sheet->getStyle('D' . $currentRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
             $currentRow++;
         }
+
+        // Add specific Zile Libere și Concedii sheet
+        // Add custom "Luna" sheet (intervale + DL dates)
+        $lunaSheet = $spreadsheet->createSheet();
+        $lunaSheet->setTitle('Luna');
+        $this->buildCustomMonthSheet($lunaSheet, $weeks, $month, $year);
 
         // Add specific Zile Libere și Concedii sheet
         $holidaysSheet = $spreadsheet->createSheet();

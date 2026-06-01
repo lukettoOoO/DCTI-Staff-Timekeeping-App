@@ -492,7 +492,7 @@
 		<div style="display: flex; align-items: center; gap: 12px;">
 			<h2 style="margin: 0;">Upload a timetable .xlsx file</h2>
 			<button type="button" class="button" @click="showInfoModal = true" title="Timetable Format Info" style="padding: 4px 10px; border-radius: 50%; font-weight: bold; font-size: 14px;">
-				ℹ
+				ⓘ
 			</button>
 		</div>
 		<p>Please select an Excel file to extract the timetable data.</p>
