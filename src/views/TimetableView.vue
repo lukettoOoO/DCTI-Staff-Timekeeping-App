@@ -23,6 +23,117 @@ const emit = defineEmits([
         parent_activity_id?: number
 	}
 
+function sameEditedActivity(left: Course, right: Course): boolean {
+    if (left.parent_activity_id !== undefined && left.parent_activity_id !== null) {
+        return left.parent_activity_id === right.parent_activity_id
+    }
+
+    return left.activity === right.activity
+        && left.type === right.type
+        && left.location === right.location
+        && left.staff === right.staff
+        && left.day === right.day
+        && left.start_time === right.start_time
+        && left.end_time === right.end_time
+        && left.duration_hours === right.duration_hours
+}
+
+function weekKeysOverlap(leftWeekKey?: string, rightWeekKey?: string): boolean {
+    if (!leftWeekKey || !rightWeekKey) {
+        return true
+    }
+
+    return leftWeekKey === rightWeekKey
+}
+
+function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
+    const targetDay = newActivity.value.day || (editingCourse.value ? editingCourse.value.day : '')
+    if (!targetDay) return false
+
+    const startHour = parseInt(newActivity.value.start_time?.split(':')[0] ?? '0', 10)
+    const endHour = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
+
+    // Build the set of all weeks where the activity will be applied.
+    // When applying to all weeks, we target the 3-year span (baseYear-1 to baseYear+1).
+    const baseYear = new Date().getFullYear()
+    const yearsSpan = [baseYear - 1, baseYear, baseYear + 1]
+    const targetWeeks = new Set<string>()
+
+    for (const year of yearsSpan) {
+        for (let month = 0; month < 12; month++) {
+            const weeks = getWeeksForMonth(year, month)
+            for (let w = 0; w < weeks.length; w++) {
+                if (isValidTargetDay(year, month, w, targetDay)) {
+                    targetWeeks.add(getWeekKey(year, month, w))
+                }
+            }
+        }
+    }
+
+    // Determine what courses to exclude from the overlap check.
+    // If editing/moving/resizing an existing activity, we exclude all instances of this activity series.
+    const excludeIds = new Set<number | string>()
+    let parentActivityId: number | string | undefined = undefined
+    let hasParent = false
+
+    if (editingCourse.value) {
+        if (editingCourse.value.parent_activity_id !== undefined && editingCourse.value.parent_activity_id !== null) {
+            parentActivityId = editingCourse.value.parent_activity_id
+            hasParent = true
+        }
+        if (editingCourse.value.id !== undefined && editingCourse.value.id !== null) {
+            excludeIds.add(editingCourse.value.id)
+        }
+    }
+
+    // We also want to exclude the sibling activities in other weeks if we are editing an existing activity.
+    const isSibling = (course: Course): boolean => {
+        if (!editingCourse.value) return false
+        
+        // 1. Match by parent_activity_id
+        if (hasParent) {
+            return course.parent_activity_id === parentActivityId
+        }
+        
+        // 2. Match by exact ID
+        if (course.id !== undefined && course.id !== null && excludeIds.has(course.id)) {
+            return true
+        }
+
+        // 3. Fallback: match by name, type, staff, location (ignoring time/day because of drag/resize/edit)
+        return course.activity === editingCourse.value.activity &&
+               course.type === editingCourse.value.type &&
+               course.staff === editingCourse.value.staff &&
+               course.location === editingCourse.value.location
+    }
+
+    // Check if there is an overlap in any of the target weeks.
+    for (const course of localCourses.value) {
+        // Exclude the activity itself (and its other week instances) from the check
+        if (isSibling(course)) {
+            continue
+        }
+
+        if (course.day !== targetDay) {
+            continue
+        }
+
+        // Only check weeks where the activity will be applied
+        if (!course.week_key || !targetWeeks.has(course.week_key)) {
+            continue
+        }
+
+        const cStart = parseInt(course.start_time.split(':')[0] ?? '0', 10)
+        const cEnd = parseInt(course.end_time.split(':')[0] ?? '0', 10)
+
+        if (startHour < cEnd && endHour > cStart) {
+            return true
+        }
+    }
+
+    return false
+}
+
 const props = defineProps({
     courses: {
         type: Array as () => Course[],
@@ -354,6 +465,17 @@ const activityColors: Record<string, { bg: string, border: string }> = {
     'Seminar': { bg: '#46ba6122', border: '#46ba61' },
     'Laborator': { bg: '#e2863b22', border: '#e2863b' },
     'Proiect': { bg: '#9b59b622', border: '#9b59b6' },
+    'Îndrumare doctoranzi': { bg: '#f1c40f22', border: '#f1c40f' },
+    'Consultații': { bg: '#f39c1222', border: '#f39c12' },
+    'Evaluare': { bg: '#f1c40f22', border: '#f1c40f' },
+    'Pregătire pentru activitatea didactică': { bg: '#f39c1222', border: '#f39c12' },
+    'Documentare pentru cercetare': { bg: '#1abc9c22', border: '#1abc9c' },
+    'Documentare oportunități de finanțare proiecte': { bg: '#16a08522', border: '#16a085' },
+    'Elaborare de cercetare': { bg: '#1abc9c22', border: '#1abc9c' },
+    'Proiecte de cercetare': { bg: '#16a08522', border: '#16a085' },
+    'Implicare neremunerată în problematica societății': { bg: '#e91e6322', border: '#e91e63' },
+    'Gestiune cooperări internaționale': { bg: '#c2185b22', border: '#c2185b' },
+    'Alte activități': { bg: '#e91e6322', border: '#e91e63' },
     'cap. A II': { bg: '#f1c40f22', border: '#f1c40f' },
     'cap. B': { bg: '#1abc9c22', border: '#1abc9c' },
     'cap. C': { bg: '#e91e6322', border: '#e91e63' },
@@ -420,11 +542,31 @@ const newActivity = ref<Partial<Course>>({
     end_time: '09:00',
     duration_hours: 1
 })
-const activityTypes = [
-    'Curs', 'Seminar', 'Laborator', 'Proiect', 'cap. A II', 'cap. B', 'cap. C',
-    'Deplasare internă', 'Deplasare externă', 'Nu se aplică', 'Concediu de odihnă',
-    'Concediu medical', 'Concediu fără salariu', 'Concediu creștere copil',
-    'Concediu de maternitate', 'Absențe nemotivate'
+const activityTypeGroups = [
+    {
+        label: 'Categoria A I',
+        options: ['Curs', 'Seminar', 'Laborator', 'Proiect']
+    },
+    {
+        label: 'Categoria A II',
+        options: ['Îndrumare doctoranzi', 'Consultații', 'Evaluare', 'Pregătire pentru activitatea didactică']
+    },
+    {
+        label: 'Categoria B',
+        options: ['Documentare pentru cercetare', 'Documentare oportunități de finanțare proiecte', 'Elaborare de cercetare', 'Proiecte de cercetare']
+    },
+    {
+        label: 'Categoria C',
+        options: ['Implicare neremunerată în problematica societății', 'Gestiune cooperări internaționale', 'Alte activități']
+    },
+    {
+        label: 'Deplasare',
+        options: ['Deplasare internă', 'Deplasare externă']
+    },
+    {
+        label: 'Întreruperi și altele',
+        options: ['Nu se aplică', 'Concediu de odihnă', 'Concediu medical', 'Concediu fără salariu', 'Concediu creștere copil', 'Concediu de maternitate', 'Absențe nemotivate']
+    }
 ]
 
 const activityTypeLabels: Record<string, string> = {
@@ -432,6 +574,17 @@ const activityTypeLabels: Record<string, string> = {
     'Seminar': 'Seminar',
     'Laborator': 'Laborator',
     'Proiect': 'Proiect',
+    'Îndrumare doctoranzi': 'Îndrumare doctoranzi',
+    'Consultații': 'Consultații',
+    'Evaluare': 'Evaluare',
+    'Pregătire pentru activitatea didactică': 'Pregătire activ. didactică',
+    'Documentare pentru cercetare': 'Documentare pentru cercetare',
+    'Documentare oportunități de finanțare proiecte': 'Documentare oportunități finanțare',
+    'Elaborare de cercetare': 'Elaborare de cercetare',
+    'Proiecte de cercetare': 'Proiecte de cercetare',
+    'Implicare neremunerată în problematica societății': 'Implicare în problematica societății',
+    'Gestiune cooperări internaționale': 'Gestiune cooperări internaționale',
+    'Alte activități': 'Alte activități',
     'cap. A II': 'Cap. A II',
     'cap. B': 'Cap. B',
     'cap. C': 'Cap. C',
@@ -533,14 +686,23 @@ async function persistActivity() {
         return
     }
 
-    if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
-        alert('This activity overlaps with an existing one on the selected day.')
-        return
+    if (selectedEditScope.value === 'current') {
+        if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
+            alert('This activity overlaps with an existing one on the selected day.')
+            return
+        }
+    } else if (selectedEditScope.value === 'all') {
+        if (hasOverlapAcrossWeeksWhenApplyingToAll()) {
+            const shouldOverwrite = window.confirm('Activity may overlap with activities in other weeks. Those activities will be overwritten with this one.')
+            if (!shouldOverwrite) {
+                return
+            }
+        }
     }
 
     try {
         const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
-        
+
         // If creating a NEW activity and applying to ALL weeks
         if (!editingCourse.value && selectedEditScope.value === 'all') {
             const coursesToBulkSave: Course[] = []
@@ -557,7 +719,13 @@ async function persistActivity() {
                     for (let w = 0; w < weeksCount; w++) {
                         if (isValidTargetDay(year, month, w, newActivity.value.day!)) {
                             const weekKey = getWeekKey(year, month, w)
-                            coursesToBulkSave.push({ ...newActivity.value, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
+                            coursesToBulkSave.push({ 
+                                ...newActivity.value, 
+                                id: undefined, 
+                                week_key: weekKey, 
+                                parent_activity_id: groupId,
+                                edit_scope: 'all'
+                            } as Course)
                         }
                     }
                 }
@@ -1153,7 +1321,9 @@ function navigateToUpload() {
                 <div :class="$style.inputGroup">
                     <label>Activity Type:</label>
                     <select v-model="newActivity.type">
-                        <option v-for="t in activityTypes" :key="t" :value="t">{{ getActivityTypeLabel(t) }}</option>
+                        <optgroup v-for="group in activityTypeGroups" :key="group.label" :label="group.label">
+                            <option v-for="t in group.options" :key="t" :value="t">{{ getActivityTypeLabel(t) }}</option>
+                        </optgroup>
                     </select>
                 </div>
 

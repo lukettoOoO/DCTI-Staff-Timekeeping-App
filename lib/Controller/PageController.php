@@ -200,6 +200,8 @@ class PageController extends Controller {
         $userId = $user->getUID();
         
         try {
+            $this->dbConnection->beginTransaction();
+
             // Extract JSON body from request (axios sends data as JSON)
             $rawBody = file_get_contents('php://input');
             $body = json_decode($rawBody, true) ?? [];
@@ -232,11 +234,16 @@ class PageController extends Controller {
                 'parent_activity_id' => isset($body['parent_activity_id']) ? (int)$body['parent_activity_id'] : null
             ];
             $savedActivity = $this->activityService->saveActivity($userId, $courseData);
+            $this->dbConnection->commit();
             return new DataResponse([
                 'success' => true,
                 'activity_id' => $savedActivity->getId()
             ]);
+        } catch (\InvalidArgumentException $e) {
+            $this->dbConnection->rollBack();
+            return new DataResponse(['error' => $e->getMessage()], 422);
         } catch (\Exception $e) {
+            $this->dbConnection->rollBack();
             return new DataResponse(['error' => 'Failed to save activity: ' . $e->getMessage()], 500);
         }
     }
@@ -277,7 +284,8 @@ class PageController extends Controller {
                         'end_time' => $course['end_time'] ?? '',
                         'duration_hours' => (float)($course['duration_hours'] ?? 1),
                         'week_key' => $course['week_key'] ?? null,
-                        'parent_activity_id' => isset($course['parent_activity_id']) ? (int)$course['parent_activity_id'] : null
+                        'parent_activity_id' => isset($course['parent_activity_id']) ? (int)$course['parent_activity_id'] : null,
+                        'edit_scope' => $course['edit_scope'] ?? 'current'
                     ];
                     $savedActivity = $this->activityService->saveActivity($userId, $courseData);
                     $savedIds[$index] = $savedActivity->getId();
@@ -289,6 +297,8 @@ class PageController extends Controller {
             }
 
             return new DataResponse(['success' => true, 'saved_ids' => $savedIds]);
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], 422);
         } catch (\Exception $e) {
             return new DataResponse(['error' => $e->getMessage()], 500);
         }

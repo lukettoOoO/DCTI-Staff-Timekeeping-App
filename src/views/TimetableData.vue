@@ -15,7 +15,32 @@
 		id?: number
 	}
 
-	const availableTypes = ['Curs', 'Seminar', 'Laborator', 'Proiect']
+	const availableTypeGroups = [
+        {
+            label: 'Categoria A I',
+            options: ['Curs', 'Seminar', 'Laborator', 'Proiect']
+        },
+        {
+            label: 'Categoria A II',
+            options: ['Îndrumare doctoranzi', 'Consultații', 'Evaluare', 'Pregătire pentru activitatea didactică']
+        },
+        {
+            label: 'Categoria B',
+            options: ['Documentare pentru cercetare', 'Documentare oportunități de finanțare proiecte', 'Elaborare de cercetare', 'Proiecte de cercetare']
+        },
+        {
+            label: 'Categoria C',
+            options: ['Implicare neremunerată în problematica societății', 'Gestiune cooperări internaționale', 'Alte activități']
+        },
+        {
+            label: 'Deplasare',
+            options: ['Deplasare internă', 'Deplasare externă']
+        },
+        {
+            label: 'Întreruperi și altele',
+            options: ['Nu se aplică', 'Concediu de odihnă', 'Concediu medical', 'Concediu fără salariu', 'Concediu creștere copil', 'Concediu de maternitate', 'Absențe nemotivate']
+        }
+    ]
 	const availableDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 	const availableHours = [
 		'08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
@@ -569,7 +594,9 @@
 
 								<td>
 									<select v-model="editForm.type">
-										<option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
+										<optgroup v-for="group in availableTypeGroups" :key="group.label" :label="group.label">
+											<option v-for="t in group.options" :key="t" :value="t">{{ t }}</option>
+										</optgroup>
 									</select>
 								</td>
 
@@ -631,7 +658,9 @@
 							<td><input type="text" v-model="newCourse.activity" placeholder="New course name..."/></td>
 							<td>
 								<select v-model="newCourse.type">
-									<option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
+									<optgroup v-for="group in availableTypeGroups" :key="group.label" :label="group.label">
+										<option v-for="t in group.options" :key="t" :value="t">{{ t }}</option>
+									</optgroup>
 								</select>
 							</td>
 							<td><input type="text" v-model="newCourse.staff" placeholder="New staff name..."/></td>

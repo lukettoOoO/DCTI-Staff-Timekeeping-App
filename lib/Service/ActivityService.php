@@ -62,6 +62,16 @@ class ActivityService {
         }
 
         if ($existingActivity === null) {
+            if ($editScope === 'all') {
+                $this->deleteOverlappingActivitiesForSlot(
+                    $userId,
+                    $courseData,
+                    $courseData['week_key'] ?? null
+                );
+            } else {
+                $this->assertNoTimeOverlap($userId, $courseData);
+            }
+
             $activity = new Activity();
             $activity->setUserId($userId);
             $this->applyCourseDataToActivity($activity, $courseData, false);
@@ -74,12 +84,22 @@ class ActivityService {
             $savedActivity = $existingActivity;
 
             foreach ($matchingActivities as $matchingActivity) {
+                $matchingId = $matchingActivity->getId();
+                $this->deleteOverlappingActivitiesForSlot(
+                    $userId,
+                    $courseData,
+                    $matchingActivity->getWeekKey(),
+                    $matchingId !== null ? [$matchingId] : []
+                );
                 $this->applyCourseDataToActivity($matchingActivity, $courseData, true);
                 $savedActivity = $this->mapper->update($matchingActivity);
             }
 
             return $savedActivity;
         }
+
+        $existingId = $existingActivity->getId();
+        $this->assertNoTimeOverlap($userId, $courseData, $existingId !== null ? [$existingId] : []);
 
         $this->applyCourseDataToActivity($existingActivity, $courseData, false);
 
@@ -108,6 +128,119 @@ class ActivityService {
         if (array_key_exists('parent_activity_id', $courseData)) {
             $activity->setParentActivityId($courseData['parent_activity_id']);
         }
+    }
+
+    /**
+     * Ensures the requested activity does not overlap with another saved activity for the same user.
+     *
+     * @param int[] $excludedIds
+     */
+    private function assertNoTimeOverlap(string $userId, array $courseData, array $excludedIds = []): void {
+        $day = trim((string)($courseData['day'] ?? ''));
+        $startTime = trim((string)($courseData['start_time'] ?? ''));
+        $endTime = trim((string)($courseData['end_time'] ?? ''));
+        $weekKey = isset($courseData['week_key']) && $courseData['week_key'] !== null
+            ? trim((string)$courseData['week_key'])
+            : null;
+
+        if ($day === '' || $startTime === '' || $endTime === '') {
+            return;
+        }
+
+        $requestedStart = $this->timeToMinutes($startTime);
+        $requestedEnd = $this->timeToMinutes($endTime);
+        if ($requestedStart === null || $requestedEnd === null || $requestedStart >= $requestedEnd) {
+            return;
+        }
+
+        foreach ($this->mapper->findAllForUser($userId) as $activity) {
+            $activityId = $activity->getId();
+            if ($activityId !== null && in_array($activityId, $excludedIds, true)) {
+                continue;
+            }
+
+            if ($activity->getDay() !== $day) {
+                continue;
+            }
+
+            $activityWeekKey = $activity->getWeekKey();
+            if ($weekKey !== null && $activityWeekKey !== null && trim((string)$activityWeekKey) !== $weekKey) {
+                continue;
+            }
+
+            $existingStart = $this->timeToMinutes((string)$activity->getStartTime());
+            $existingEnd = $this->timeToMinutes((string)$activity->getEndTime());
+            if ($existingStart === null || $existingEnd === null) {
+                continue;
+            }
+
+            if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
+                throw new \InvalidArgumentException('Another activity already exists in the same time slot.');
+            }
+        }
+    }
+
+    private function timeToMinutes(string $time): ?int {
+        if (!preg_match('/^(\d{1,2}):(\d{2})$/', trim($time), $matches)) {
+            return null;
+        }
+
+        return ((int)$matches[1] * 60) + (int)$matches[2];
+    }
+
+    /**
+     * Delete activities that overlap with the target slot for the given week.
+     *
+     * @param int[] $excludedIds
+     */
+    private function deleteOverlappingActivitiesForSlot(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = []): void {
+        $day = trim((string)($courseData['day'] ?? ''));
+        $startTime = trim((string)($courseData['start_time'] ?? ''));
+        $endTime = trim((string)($courseData['end_time'] ?? ''));
+
+        if ($day === '' || $startTime === '' || $endTime === '') {
+            return;
+        }
+
+        $requestedStart = $this->timeToMinutes($startTime);
+        $requestedEnd = $this->timeToMinutes($endTime);
+        if ($requestedStart === null || $requestedEnd === null || $requestedStart >= $requestedEnd) {
+            return;
+        }
+
+        foreach ($this->mapper->findAllForUser($userId) as $activity) {
+            $activityId = $activity->getId();
+            if ($activityId !== null && in_array($activityId, $excludedIds, true)) {
+                continue;
+            }
+
+            if ($activity->getDay() !== $day) {
+                continue;
+            }
+
+            $activityWeekKey = $activity->getWeekKey();
+            if (!$this->weekKeysOverlap($targetWeekKey, $activityWeekKey)) {
+                continue;
+            }
+
+            $existingStart = $this->timeToMinutes((string)$activity->getStartTime());
+            $existingEnd = $this->timeToMinutes((string)$activity->getEndTime());
+            if ($existingStart === null || $existingEnd === null) {
+                continue;
+            }
+
+            if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
+                $this->mapper->delete($activity);
+            }
+        }
+    }
+
+    private function weekKeysOverlap(?string $leftWeekKey, ?string $rightWeekKey): bool {
+        if ($leftWeekKey === null || trim($leftWeekKey) === '' || $rightWeekKey === null || trim($rightWeekKey) === '') {
+            return true;
+        }
+
+        return trim($leftWeekKey) === trim($rightWeekKey);
     }
 
     /** Deletion of a single activity.

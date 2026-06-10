@@ -691,6 +691,9 @@ class DocumentDataService {
 
         $typeAbbreviationMap = [
             'Curs' => 'A I (C)', 'Seminar' => 'A I (S)', 'Laborator' => 'A I (L)', 'Proiect' => 'A I (P)',
+            'Îndrumare doctoranzi' => 'A II', 'Consultații' => 'A II', 'Evaluare' => 'A II', 'Pregătire pentru activitatea didactică' => 'A II',
+            'Documentare pentru cercetare' => 'B', 'Documentare oportunități de finanțare proiecte' => 'B', 'Elaborare de cercetare' => 'B', 'Proiecte de cercetare' => 'B',
+            'Implicare neremunerată în problematica societății' => 'C', 'Gestiune cooperări internaționale' => 'C', 'Alte activități' => 'C',
             'cap. A II' => 'A II', 'cap. B' => 'B', 'cap. C' => 'C', 'Deplasare internă' => 'DI',
             'Deplasare externă' => 'DE', 'Nu se aplică' => '-', 'Concediu de odihnă' => 'CO',
             'Concediu medical' => 'CME', 'Concediu fără salariu' => 'CFS', 'Concediu creștere copil' => 'CCC',
@@ -767,7 +770,7 @@ class DocumentDataService {
 
         $legend = [
             ['CURS', 'A I (C)'], ['SEMINAR', 'A I (S)'], ['LABORATOR', 'A I (L)'], ['PROIECT', 'A I (P)'],
-            ['cap. A II', 'A II'], ['cap. B', 'B'], ['cap. C', 'C'], ['Deplasare internă', 'DI'],
+            ['ACTIVITĂȚI CAP. A II', 'A II'], ['ACTIVITĂȚI CAP. B', 'B'], ['ACTIVITĂȚI CAP. C', 'C'], ['Deplasare internă', 'DI'],
             ['Deplasare externă', 'DE'], ['Nu se aplică', '-'], ['CONCEDIU DE ODIHNĂ', 'CO'],
             ['CONCEDIU MEDICAL', 'CME'], ['CONCEDIU FĂRĂ SALARIU', 'CFS'], ['CONCEDIU CREȘTERE COPIL', 'CCC'],
             ['CONCEDIU DE MATERNITATE', 'CMA'], ['ABSENȚE NEMOTIVATE', 'ABS']
@@ -1010,6 +1013,17 @@ class DocumentDataService {
             'Seminar' => 'F',
             'Laborator' => 'G',
             'Proiect' => 'H',
+            'Îndrumare doctoranzi' => 'I',
+            'Consultații' => 'J',
+            'Evaluare' => 'K',
+            'Pregătire pentru activitatea didactică' => 'L',
+            'Documentare pentru cercetare' => 'M',
+            'Documentare oportunități de finanțare proiecte' => 'N',
+            'Elaborare de cercetare' => 'O',
+            'Proiecte de cercetare' => 'P',
+            'Implicare neremunerată în problematica societății' => 'Q',
+            'Gestiune cooperări internaționale' => 'R',
+            'Alte activități' => 'T',
 
             'cap. A II' => 'T', 'cap. B' => 'T', 'cap. C' => 'T'
         ];
