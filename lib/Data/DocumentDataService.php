@@ -342,12 +342,26 @@ class DocumentDataService {
         $sheet->getStyle('A1:A3')->getFont()->setBold(true);
         $sheet->getStyle('A1:A3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->getStyle('B1:B3')->getFont()->setBold(true);
-        $sheet->getStyle('B1:B3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('B1:B2')->getFont()->setBold(false);
+        $sheet->getStyle('B1:B3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('B3')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER);
         $orangeFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFCE4D6']]];
         $darkerOrangeFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF4B084']]];
+        $grayFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE7E6E6']]];
         $sheet->getStyle('B1')->applyFromArray($darkerOrangeFill);
         $sheet->getStyle('B2')->applyFromArray($darkerOrangeFill);
-        $sheet->getStyle('B3')->applyFromArray($orangeFill);
+        $sheet->getStyle('B3')->applyFromArray($grayFill);
+        $sheet->getStyle('B3')->getFont()->getColor()->setARGB('FFFF9900');
+        $sheet->getStyle('B1:B3')->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => Border::BORDER_THIN,
+                    'color' => ['argb' => '000000'],
+                ],
+            ],
+        ]);
 
         // DL headers (row 6). Start at column B so table occupies B6..G8
         $startCol = 'B';
@@ -359,8 +373,6 @@ class DocumentDataService {
             $sheet->setCellValue($col . '6', 'DL ' . $i);
             $sheet->getStyle($col . '6')->getFont()->setBold(true);
             $sheet->getStyle($col . '6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle($col . '6')->applyFromArray($dlHeaderFill);
-            $sheet->getStyle($col . '6')->applyFromArray($thinBorder);
             $col++;
         }
 
@@ -370,36 +382,91 @@ class DocumentDataService {
         $sheet->getStyle('A7:A8')->getFont()->setBold(true);
         $sheet->getStyle('A7:A8')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
 
-        // Fill DL dates (row7 = Sunday, row8 = Monday). No fills, only orange bold font and thin borders.
-        $colIndex = Coordinate::columnIndexFromString($startCol);
-        $filled = 0;
-        foreach ($weeks as $week) {
-            if ($filled >= $maxDL) break;
-            $dates = $week['dates'];
-            $monday = $dates[0];
-            $sunday = $dates[6];
+        // Fill DL dates (row7 = Sunday, row8 = Monday). Only populated cells get styled.
+        $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
+        $lastDayOfMonth = (clone $firstDayOfMonth)->modify('last day of this month');
 
-            if ((int)$monday->format('n') !== $month && (int)$sunday->format('n') !== $month) {
-                continue;
+        $sundays = [];
+        $cursor = clone $firstDayOfMonth;
+        while ((int)$cursor->format('N') !== 7) {
+            $cursor->modify('+1 day');
+        }
+        while ($cursor <= $lastDayOfMonth) {
+            $sundays[] = clone $cursor;
+            $cursor->modify('+7 days');
+        }
+
+        $mondays = [];
+        $cursor = clone $firstDayOfMonth;
+        while ((int)$cursor->format('N') !== 1) {
+            $cursor->modify('+1 day');
+        }
+        while ($cursor <= $lastDayOfMonth) {
+            $mondays[] = clone $cursor;
+            $cursor->modify('+7 days');
+        }
+
+        $lastMonday = !empty($mondays) ? end($mondays) : null;
+        if ((int) $lastDayOfMonth->format('N') !== 1 && (!$lastMonday || $lastMonday->format('d.m.Y') !== $lastDayOfMonth->format('d.m.Y'))) {
+            $mondays[] = clone $lastDayOfMonth;
+        }
+
+        $dlColumns = min(6, max(count($sundays), count($mondays)));
+        $colIndex = Coordinate::columnIndexFromString($startCol);
+        for ($i = 0; $i < $dlColumns; $i++) {
+            $currentCol = Coordinate::stringFromColumnIndex($colIndex + $i);
+            $hasSunday = isset($sundays[$i]);
+            $hasMonday = isset($mondays[$i]);
+
+            if ($hasSunday) {
+                $sheet->setCellValue($currentCol . '7', $sundays[$i]->format('d.m.Y'));
+                $sheet->getStyle($currentCol . '7')->getAlignment()
+                    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                    ->setVertical(Alignment::VERTICAL_CENTER);
+                $sheet->getStyle($currentCol . '7')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
+                $sheet->getStyle($currentCol . '7')->applyFromArray([
+                    'fill' => [
+                        'fillType' => Fill::FILL_SOLID,
+                        'startColor' => ['argb' => 'FFE7E6E6'],
+                    ],
+                    'borders' => [
+                        'allBorders' => [
+                            'borderStyle' => Border::BORDER_THIN,
+                            'color' => ['argb' => '000000'],
+                        ],
+                    ],
+                ]);
             }
 
-            $currentCol = Coordinate::stringFromColumnIndex($colIndex);
-            $sheet->setCellValue($currentCol . '7', $sunday->format('d.m.Y'));
-            $sheet->setCellValue($currentCol . '8', $monday->format('d.m.Y'));
-
-            $sheet->getStyle($currentCol . '7')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
-            $sheet->getStyle($currentCol . '8')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
-
-            // apply thin border around these two cells
-            $sheet->getStyle($currentCol . '7:' . $currentCol . '8')->applyFromArray($thinBorder);
-
-            $colIndex++;
-            $filled++;
+            if ($hasMonday) {
+                $sheet->setCellValue($currentCol . '8', $mondays[$i]->format('d.m.Y'));
+                $sheet->getStyle($currentCol . '8')->getAlignment()
+                    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                    ->setVertical(Alignment::VERTICAL_CENTER);
+                $sheet->getStyle($currentCol . '8')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
+                if ($hasSunday) {
+                    $sheet->getStyle($currentCol . '8')->applyFromArray([
+                        'fill' => [
+                            'fillType' => Fill::FILL_SOLID,
+                            'startColor' => ['argb' => 'FFE7E6E6'],
+                        ],
+                        'borders' => [
+                            'allBorders' => [
+                                'borderStyle' => Border::BORDER_THIN,
+                                'color' => ['argb' => '000000'],
+                            ],
+                        ],
+                    ]);
+                }
+            }
         }
 
         // Zile header
         $sheet->setCellValue('B10', 'Zile');
         $sheet->getStyle('B10')->getFont()->setBold(true);
+        $sheet->getStyle('B10')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER);
 
         // Weeks list (starting from row 11 to leave row 9 empty/as is and row 10 for data)
         $row = 11;
@@ -416,6 +483,11 @@ class DocumentDataService {
 
             $sheet->setCellValue('A' . $row, 'Săptămâna ' . $weekIndex);
             $sheet->setCellValue('B' . $row, $intervalLabel);
+
+            $sheet->getStyle('A' . $row)->getFont()->setBold(true);
+            $sheet->getStyle('A' . $row)->getAlignment()
+                ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                ->setVertical(Alignment::VERTICAL_CENTER);
             
             // Apply thin border to column B
             $sheet->getStyle('B' . $row)->applyFromArray($thinBorder);
@@ -428,9 +500,17 @@ class DocumentDataService {
                     ]
                 ]
             ]);
-            // make interval visually orange
+            // make interval visually orange by default, but use gray for rows B11:B16 when they have content
+            $sheet->getStyle('B' . $row)->getFont()->setBold(true);
+            $sheet->getStyle('B' . $row)->getAlignment()
+                ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                ->setVertical(Alignment::VERTICAL_CENTER);
             $sheet->getStyle('B' . $row)->getFont()->getColor()->setARGB('FFFF9900');
-            $sheet->getStyle('B' . $row)->applyFromArray($orangeFill);
+            if ($row >= 11 && $row <= 16 && $intervalLabel !== '') {
+                $sheet->getStyle('B' . $row)->applyFromArray($grayFill);
+            } else {
+                $sheet->getStyle('B' . $row)->applyFromArray($orangeFill);
+            }
 
             $row++;
             $weekIndex++;
@@ -440,7 +520,10 @@ class DocumentDataService {
         $sheet->getColumnDimension('A')->setWidth(25);
         $sheet->getColumnDimension('B')->setWidth(14);
         foreach (range('C', 'H') as $c) $sheet->getColumnDimension($c)->setWidth(14);
-        $sheet->getStyle('A1:H' . ($row))->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A1:A' . ($row))->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_RIGHT)
+            ->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('B1:H' . ($row))->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
     }
 
 
@@ -544,7 +627,12 @@ class DocumentDataService {
         $sheet->getStyle('A7')->getFont()->setBold(true);
         $sheet->getStyle('A7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->mergeCells('C7:C8');
-        $sheet->setCellValue('C7', "Program\nde lucru");
+        $sheet->getStyle('B10:B15')->applyFromArray([
+            'fill' => [
+                'fillType' => Fill::FILL_SOLID,
+                'startColor' => ['argb' => 'FFE7E6E6'],
+            ],
+        ]);
         $sheet->getStyle('C7')->getFont()->setBold(true);
         $sheet->getStyle('C7')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->mergeCells('D7:J7');
