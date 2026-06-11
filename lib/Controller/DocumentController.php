@@ -54,8 +54,8 @@ class DocumentController extends Controller {
         }
 
         $username = $this->request->getParam('userName', $user->getDisplayName());
-        if (trim($username) === '') {
-            $username = $user->getDisplayName();
+        if (trim($username ?? '') === '') {
+            $username = $user->getDisplayName() ?? $user->getUID();
         }
         $userId = $user->getUID();
 
@@ -101,8 +101,8 @@ class DocumentController extends Controller {
         }
 
         $username = $this->request->getParam('userName', $user->getDisplayName());
-        if(trim($username) === '') {
-            $username = $user->getDisplayName();
+        if(trim($username ?? '') === '') {
+            $username = $user->getDisplayName() ?? $user->getUID();
         }
         $userId = $user->getUID();
 

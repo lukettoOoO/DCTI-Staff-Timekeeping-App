@@ -94,11 +94,23 @@ class TimetableDataService {
                         }
                     }
 
-                    $text = trim((string)$cell->getValue());
-                    $text = preg_replace('/\s+/', ' ', $text); // clear whitespace
+                    $text = '';
+                    if ($mergeRange) {
+                        $rangeCells = Coordinate::extractAllCellReferencesInRange($mergeRange);
+                        foreach($rangeCells as $rCell) {
+                            $val = (string)$sheet->getCell($rCell)->getValue();
+                            if(trim($val) !== '') {
+                                $text .= ' ' . trim($val);
+                            }
+                        }
+                    } else {
+                        $text = (string)$cell->getValue();
+                    }
+                    $text = trim($text);
+                    $text = preg_replace('/\s+/u', ' ', $text); // clear whitespace
 
                     if(!empty($text)) {
-                        if (preg_match('/^(.*?)\s*\(\s*(c|s|l|p|curs[^)]*|seminar)\s*\)(.*)$/ui', $text, $matches)) {
+                        if (preg_match('/^(.*?)\s*\(\s*(c|s|l|i|p|curs[^)]*|seminar)\s*\)(.*)$/ui', $text, $matches)) {
                             $courseName = trim($matches[1]);
                             
                             if (preg_match('/^(seria|anul|grupa)\s*\d*/ui', $courseName)) {
@@ -110,6 +122,8 @@ class TimetableDataService {
                             
                             if (strtolower($activityType) === 'seminar') {
                                 $activityType = 's';
+                            } elseif (strtolower($activityType) === 'i') {
+                                $activityType = 'l';
                             }
 
                             $staffName = 'Unknown';

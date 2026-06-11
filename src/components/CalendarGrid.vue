@@ -208,6 +208,7 @@ function onDrop(event: DragEvent, dayKey: string, time: string) {
     position: relative;
     white-space: normal; 
     overflow-wrap: break-word;
+    user-select: none;
 }
 
 .deleteBtn {

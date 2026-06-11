@@ -441,20 +441,18 @@ class DocumentDataService {
                     ->setHorizontal(Alignment::HORIZONTAL_CENTER)
                     ->setVertical(Alignment::VERTICAL_CENTER);
                 $sheet->getStyle($currentCol . '8')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
-                if ($hasSunday) {
-                    $sheet->getStyle($currentCol . '8')->applyFromArray([
-                        'fill' => [
-                            'fillType' => Fill::FILL_SOLID,
-                            'startColor' => ['argb' => 'FFE7E6E6'],
+                $sheet->getStyle($currentCol . '8')->applyFromArray([
+                    'fill' => [
+                        'fillType' => Fill::FILL_SOLID,
+                        'startColor' => ['argb' => 'FFE7E6E6'],
+                    ],
+                    'borders' => [
+                        'allBorders' => [
+                            'borderStyle' => Border::BORDER_THIN,
+                            'color' => ['argb' => '000000'],
                         ],
-                        'borders' => [
-                            'allBorders' => [
-                                'borderStyle' => Border::BORDER_THIN,
-                                'color' => ['argb' => '000000'],
-                            ],
-                        ],
-                    ]);
-                }
+                    ],
+                ]);
             }
         }
 

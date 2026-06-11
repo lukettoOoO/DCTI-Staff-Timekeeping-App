@@ -116,8 +116,10 @@
 					To ensure the timetable data is extracted correctly and completely, please use the following format for the activities in your Excel file:
 				</p>
 				<div style="background: var(--color-background-dark, #27272e); padding: 12px; border-radius: 6px; border: 1px solid var(--color-border, #444); font-family: monospace; margin-bottom: 16px;">
-					[Activity Name] ([Type]) [Staff Name], [Other details] sala [Location]
+					[Activity Name] ([Type]), [Staff Name], [Other details] sala/room [Location]
 				</div>
+				<p style="font-size: 14px; font-style: italic; margin-top: 16px;">Do not forget the commas between the fields!</p>
+				<br>
 				<ul style="font-size: 14px; line-height: 1.5; padding-left: 20px;">
 					<li><strong>Activity Name:</strong> E.g., "Baze de Date", "Introducere in Programare".</li>
 					<li><strong>Type:</strong> Must be inside parentheses. E.g., <code>(c)</code>, <code>(s)</code>, <code>(l)</code>, <code>(p)</code>, <code>(curs)</code>, <code>(seminar)</code>.</li>
@@ -126,10 +128,13 @@
 				</ul>
 				<p style="font-size: 14px; font-weight: bold; margin-top: 16px;">Examples:</p>
 				<ul style="font-size: 13px; line-height: 1.5; padding-left: 20px; color: #aaa;">
-					<li>Introducere in Programare (c) Popescu Ion, sapt 1-7, sala A101</li>
-					<li>Baze de Date (s) Ionescu Maria sala SPM101</li>
-					<li>Sisteme de Operare (curs) Munteanu Vasile, luni 10-12 sala P14</li>
+					<li>Introducere in Programare (c), Popescu Ion, sapt 1-7, sala A101</li>
+					<li>Baze de Date (s), Ionescu Maria, sala SPM101</li>
+					<li>Sisteme de Operare (curs), Munteanu Vasile, luni 10-12, sala P14</li>
+					<li>GAC (l), Popescu Daniel, room S4</li>
 				</ul>
+				<p style="font-size: 12px; font-style: italic; margin-top: 16px;">* Overlapping courses (same activity, type, and day with overlapping times) are skipped.</p>
+				<p style="font-size: 12px; font-style: italic;">* Details of the activity in the timetable can be omitted (like name, type, staff name, details or location) but will be marked as "Unknown" in the table.</p>
 				<div style="display: flex; justify-content: flex-end; margin-top: 24px;">
 					<button type="button" class="button primary" @click="showInfoModal = false">Close</button>
 				</div>

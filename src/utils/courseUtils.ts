@@ -31,7 +31,7 @@ export function calculateDuration(start?: string, end?: string): number {
     if (!start || !end) return 0
     const startHour = parseInt(start.split(':')[0] ?? '0', 10)
     const endHour = parseInt(end.split(':')[0] ?? '0', 10)
-    return Math.max(0, endHour - startHour)
+    return Math.max(1, endHour - startHour)
 }
 
 export function formatHour(timeString?: string): string {

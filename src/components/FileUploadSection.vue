@@ -142,7 +142,7 @@ async function submitForm() {
     margin-top: 16px;
     padding: 12px;
     border-radius: 4px;
-    background-color: #1b1a1a;
-    color: #b9b9b9ff;
+    background-color: #2e2e2e;
+    color: rgb(255, 255, 255);
 }
 </style>
