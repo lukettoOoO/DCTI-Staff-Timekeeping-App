@@ -406,10 +406,7 @@ class DocumentDataService {
             $cursor->modify('+7 days');
         }
 
-        $lastMonday = !empty($mondays) ? end($mondays) : null;
-        if ((int) $lastDayOfMonth->format('N') !== 1 && (!$lastMonday || $lastMonday->format('d.m.Y') !== $lastDayOfMonth->format('d.m.Y'))) {
-            $mondays[] = clone $lastDayOfMonth;
-        }
+
 
         $dlColumns = min(6, max(count($sundays), count($mondays)));
         $colIndex = Coordinate::columnIndexFromString($startCol);

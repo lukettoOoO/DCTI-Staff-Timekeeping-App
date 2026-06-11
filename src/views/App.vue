@@ -184,7 +184,7 @@ function handleGoToUpload() {
     </NcContent>
 </template>
 
-<<style>
+<style>
 body.dcti-hide-sidebar .app-navigation {
     display: none !important;
     width: 0 !important;

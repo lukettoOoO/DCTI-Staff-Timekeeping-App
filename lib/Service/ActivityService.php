@@ -13,9 +13,17 @@ use Exception;
  */
 class ActivityService {
     private ActivityMapper $mapper;
+    private ?array $activityCache = null;
 
     public function __construct(ActivityMapper $mapper) {
         $this->mapper = $mapper;
+    }
+
+    private function getCachedActivities(string $userId): array {
+        if ($this->activityCache === null) {
+            $this->activityCache = $this->mapper->findAllForUser($userId);
+        }
+        return $this->activityCache;
     }
 
     /**
@@ -25,7 +33,7 @@ class ActivityService {
      *  @return array
      * */
     public function getActivitiesForUser(string $userId): array {
-        $activities = $this->mapper->findAllForUser($userId);
+        $activities = $this->getCachedActivities($userId);
         $result = [];
 
         foreach ($activities as $activity) {
@@ -76,7 +84,11 @@ class ActivityService {
             $activity->setUserId($userId);
             $this->applyCourseDataToActivity($activity, $courseData, false);
 
-            return $this->mapper->insert($activity);
+            $inserted = $this->mapper->insert($activity);
+            if ($this->activityCache !== null) {
+                $this->activityCache[] = $inserted;
+            }
+            return $inserted;
         }
 
         if ($editScope === 'all') {
@@ -153,7 +165,7 @@ class ActivityService {
             return;
         }
 
-        foreach ($this->mapper->findAllForUser($userId) as $activity) {
+        foreach ($this->getCachedActivities($userId) as $activity) {
             $activityId = $activity->getId();
             if ($activityId !== null && in_array($activityId, $excludedIds, true)) {
                 continue;
@@ -208,7 +220,7 @@ class ActivityService {
             return;
         }
 
-        foreach ($this->mapper->findAllForUser($userId) as $activity) {
+        foreach ($this->getCachedActivities($userId) as $activity) {
             $activityId = $activity->getId();
             if ($activityId !== null && in_array($activityId, $excludedIds, true)) {
                 continue;
@@ -231,6 +243,10 @@ class ActivityService {
 
             if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
                 $this->mapper->delete($activity);
+                if ($this->activityCache !== null) {
+                    $deletedId = $activity->getId();
+                    $this->activityCache = array_filter($this->activityCache, fn($a) => $a->getId() !== $deletedId);
+                }
             }
         }
     }
@@ -258,9 +274,17 @@ class ActivityService {
                     $matchingActivities = $this->findMatchingActivitiesForUser($userId, $activity);
                     foreach ($matchingActivities as $matchingActivity) {
                         $this->mapper->delete($matchingActivity);
+                        if ($this->activityCache !== null) {
+                            $deletedId = $matchingActivity->getId();
+                            $this->activityCache = array_filter($this->activityCache, fn($a) => $a->getId() !== $deletedId);
+                        }
                     }
                 } else {
                     $this->mapper->delete($activity);
+                    if ($this->activityCache !== null) {
+                        $deletedId = $activity->getId();
+                        $this->activityCache = array_filter($this->activityCache, fn($a) => $a->getId() !== $deletedId);
+                    }
                 }
             } else {
                 throw new Exception("Activity not found for deletion!");
@@ -275,6 +299,7 @@ class ActivityService {
      */
     public function deleteAllActivitiesForUser(string $userId): void {
         $this->mapper->deleteForUser($userId);
+        $this->activityCache = null;
     }
 
     /**
@@ -282,6 +307,14 @@ class ActivityService {
      * This is used in the saveActivity method to check if we need to create a new activity or update an existing one.
      */
     private function findActivityForUserById(string $userId, int $id): ?Activity {
+        if ($this->activityCache !== null) {
+            foreach ($this->activityCache as $activity) {
+                if ($activity->getId() === $id) {
+                    return $activity;
+                }
+            }
+            return null;
+        }
         return $this->mapper->findByIdAndUser($id, $userId);
     }
 
@@ -291,7 +324,7 @@ class ActivityService {
      * @return Activity[]
      */
     private function findMatchingActivitiesForUser(string $userId, Activity $referenceActivity): array {
-        $activities = $this->mapper->findAllForUser($userId);
+        $activities = $this->getCachedActivities($userId);
         $matchingActivities = [];
 
         $refParentId = $referenceActivity->getParentActivityId();

@@ -4,6 +4,8 @@
 	"compilerOptions": {
 		"erasableSyntaxOnly": true,
 		"outDir": "js",
-		"rootDir": "src"
-	},
+		"rootDir": "src",
+		"skipLibCheck": true,
+		"types": ["vite/client"]
+	}
 }

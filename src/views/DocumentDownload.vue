@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { ref, computed, watch, onMounted } from 'vue'
 import { generateUrl } from '@nextcloud/router';
-import { ref, computed, watch } from 'vue'
+import DocumentSettings from '../components/DocumentSettings.vue'
+import LeaveAndHolidays from '../components/LeaveAndHolidays.vue'
 
 const props = defineProps({
     user: {
@@ -189,80 +191,23 @@ function navigateToView() {
             </div>
         </div>
 
-        <div :class="$style.settingsSection">
-            <h3 style="margin-top: 0;">Document Settings</h3>
-             <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
-                    You can change the name, month, or year associated with the generated document.
-             </p>
-            <div :class="$style.settingsFlex">
-                <div :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
-                    <label :class="$style.periodLabel">Name on Document</label>
-                    <input type="text" :class="$style.periodInput" v-model="documentUserName" />
-                </div>
-                <div :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
-                    <label :class="$style.periodLabel">Academic Rank</label>
-                    <select :class="$style.periodInput" v-model="selectedRank">
-                        <option v-for="option in rankOptions" :key="option.value" :value="option.value">
-                            {{ option.label }}
-                        </option>
-                    </select>
-                </div>
-                <div v-if="selectedRank === 'other'" :class="$style.periodGroup" style="flex: 2; min-width: 250px;">
-                    <label :class="$style.periodLabel">Custom Rank</label>
-                    <input type="text" :class="$style.periodInput" v-model="customRank" placeholder="e.g. Cercetător științific..." />
-                </div>
-                <div :class="$style.periodGroup" style="flex: 1; min-width: 100px;">
-                    <label :class="$style.periodLabel">Nr. Crt.</label>
-                    <input type="text" :class="$style.periodInput" v-model="crtNumber" />
-                </div>
-                <div :class="$style.periodGroup" style="flex: 1; min-width: 150px;">
-                    <label :class="$style.periodLabel">Month</label>
-                    <select :class="$style.periodInput" v-model="selectedMonth">
-                        <option v-for="option in monthOptions" :key="option.value" :value="option.value">
-                            {{ option.label }}
-                        </option>
-                    </select>
-                </div>
-                <div :class="$style.periodGroup" style="flex: 1; min-width: 150px;">
-                    <label :class="$style.periodLabel">Year</label>
-                    <select :class="$style.periodInput" v-model="selectedYear">
-                        <option v-for="year in yearOptions" :key="year" :value="year">
-                            {{ year }}
-                        </option>
-                    </select>
-                </div>
-            </div>
-        </div>
+        <DocumentSettings 
+            v-model:documentUserName="documentUserName"
+            v-model:selectedRank="selectedRank"
+            v-model:customRank="customRank"
+            v-model:crtNumber="crtNumber"
+            v-model:selectedMonth="selectedMonth"
+            v-model:selectedYear="selectedYear"
+            :rankOptions="rankOptions"
+            :monthOptions="monthOptions"
+            :yearOptions="yearOptions"
+        />
 
-        <div :class="$style.settingsSection">
-            <h3 style="margin-top: 0;">Leave Periods & Holidays</h3>
-            <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
-                Set dynamic holidays like Easter, and define your leave periods. Working days will be calculated automatically.
-            </p>
-
-            <div :class="$style.settingsFlex">
-                <div :class="$style.periodGroup" style="flex: 1; min-width: 200px;">
-                    <label :class="$style.periodLabel">Catholic Easter Date</label>
-                    <input type="date" :class="$style.periodInput" v-model="catholicEasterDate" />
-                </div>
-                <div :class="$style.periodGroup" style="flex: 1; min-width: 200px;">
-                    <label :class="$style.periodLabel">Orthodox Easter Date</label>
-                    <input type="date" :class="$style.periodInput" v-model="orthodoxEasterDate" />
-                </div>
-            </div>
-
-            <h4 style="margin-top: 24px; margin-bottom: 12px; color: #fff;">Leave Periods</h4>
-            <div v-for="(leave, index) in leavePeriods" :key="index" :class="$style.leaveItem">
-                <input type="date" v-model="leave.start" :class="$style.periodInput" />
-                <span style="color: white; margin: 0 8px;">to</span>
-                <input type="date" v-model="leave.end" :class="$style.periodInput" />
-                <button class="button error" @click="removeLeavePeriod(index)" style="margin-left: 12px;" title="Delete row">✖</button>
-            </div>
-            
-            <button class="button" @click="addLeavePeriod" style="margin-top: 8px;">
-                &plus; Add Leave Period
-            </button>
-        </div>
+        <LeaveAndHolidays 
+            v-model:catholicEasterDate="catholicEasterDate"
+            v-model:orthodoxEasterDate="orthodoxEasterDate"
+            v-model:leavePeriods="leavePeriods"
+        />
 
 
         <div :class="$style.observationsSection">
@@ -371,67 +316,6 @@ function navigateToView() {
     flex-grow: 1;
 }
 
-.settingsSection {
-    background-color: var(--color-background-dark, #27272e);
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    padding: 24px;
-    margin-bottom: 24px;
-}
 
-.settingsFlex {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-}
-
-.periodGroup {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.periodLabel {
-    font-weight: bold;
-    color: var(--color-main-text, #fff);
-}
-
-.periodInput {
-    width: 100% !important;
-    max-width: 100% !important; 
-    min-height: 40px;
-    box-sizing: border-box;
-    
-    padding: 8px 32px 8px 12px !important; 
-    
-    border-radius: 4px;
-    border: 1px solid var(--color-border, #444);
-    background: var(--color-main-background, #181822);
-    color: var(--color-main-text, #fff);
-    font-size: 14px;
-
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.periodLabel {
-    font-weight: bold;
-    color: var(--color-main-text, #fff);
-}
-
-.periodSelect {
-    padding: 10px;
-    border-radius: 4px;
-    border: 1px solid var(--color-border, #444);
-    background: var(--color-main-background, #181822);
-    color: var(--color-main-text, #fff);
-}
-
-.leaveItem {
-    display: flex;
-    align-items: center;
-    margin-bottom: 12px;
-}
 
 </style>
