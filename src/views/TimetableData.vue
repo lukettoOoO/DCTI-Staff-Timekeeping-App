@@ -4,9 +4,9 @@
 	import { generateUrl } from '@nextcloud/router'
 	import type { Course } from '../utils/courseUtils'
 	import { isMyCourse } from '../utils/courseUtils'
-	import FileUploadSection from '../components/FileUploadSection.vue'
-	import ExtractedCoursesTable from '../components/ExtractedCoursesTable.vue'
-	import InfoModal from '../components/InfoModal.vue'
+	import FileUploadSection from '../components/TimetableData/FileUploadSection.vue'
+	import ExtractedCoursesTable from '../components/TimetableData/ExtractedCoursesTable.vue'
+	import InfoModal from '../components/TimetableData/InfoModal.vue'
 
 	const coursesList = ref<Course[]>([])
 	const currentUser = ref<string>('')
@@ -109,7 +109,6 @@
 			:currentUser="currentUser" 
 		/>
 
-		<!-- Info Modal -->
 		<InfoModal v-if="showInfoModal" @close="showInfoModal = false" />
 	</div>
 </template>

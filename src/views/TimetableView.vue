@@ -6,10 +6,10 @@ import { monthNames, timeSlots, activityColors, getActivityTypeLabel } from '../
 import { sameEditedActivity, formatHour, isMyCourse } from '../utils/courseUtils'
 import { addDays, startOfWeek, formatShortDate, formatLongDate, getWeeksForMonth, getWeekKey, isFixedHoliday, isValidTargetDay, weekKeysOverlap } from '../utils/dateUtils'
 import { useCalendarState } from '../composables/useCalendarState'
-import CalendarHeader from '../components/CalendarHeader.vue'
-import CalendarGrid from '../components/CalendarGrid.vue'
-import ActivityModal from '../components/ActivityModal.vue'
-import EditScopeModal from '../components/EditScopeModal.vue'
+import CalendarHeader from '../components/TimetableView/CalendarHeader.vue'
+import CalendarGrid from '../components/TimetableView/CalendarGrid.vue'
+import ActivityModal from '../components/TimetableView/ActivityModal.vue'
+import EditScopeModal from '../components/TimetableView/EditScopeModal.vue'
 import type { Course } from '../utils/courseUtils'
 
 const emit = defineEmits([

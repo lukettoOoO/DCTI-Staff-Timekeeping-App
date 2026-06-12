@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { generateUrl } from '@nextcloud/router';
-import DocumentSettings from '../components/DocumentSettings.vue'
-import LeaveAndHolidays from '../components/LeaveAndHolidays.vue'
+import DocumentSettings from '../components/DocumentDownload/DocumentSettings.vue'
+import LeaveAndHolidays from '../components/DocumentDownload/LeaveAndHolidays.vue'
+import DocumentDownloadHeader from '../components/DocumentDownload/DocumentDownloadHeader.vue'
+import DocumentDownloadCards from '../components/DocumentDownload/DocumentDownloadCards.vue'
+import DocumentObservations from '../components/DocumentDownload/DocumentObservations.vue'
 
 const props = defineProps({
     user: {
@@ -91,14 +94,6 @@ const observations = ref<string[]>([])
 // New Leave Intervals definition
 const leavePeriods = ref([{ start: '', end: '' }])
 
-function addObservation() {
-    observations.value.push('')
-}
-
-function removeObservation(index: number) {
-    observations.value.splice(index, 1)
-}
-
 function addLeavePeriod() {
     leavePeriods.value.push({ start: '', end: '' })
 }
@@ -163,33 +158,12 @@ function navigateToView() {
 
 <template>
     <div :class="$style.downloadContainer">
-        <div :class="$style.header">
-            <div>
-                <h2>Generate & Download Documents</h2>
-                <p>User: <strong>{{ props.user }}</strong></p>
-                <p style="color: #888; font-size: 13px; max-width: 600px; margin-top: 4px;">
-                    ⓘ <strong>Info:</strong> Download your generated Excel files below. The data is pulled directly from your saved Timetable.
-                </p>
-            </div>
-            <button class="button secondary" @click="navigateToView" style="font-weight: bold; white-space: nowrap;" >
-                &larr; Back: Timetable View
-            </button>
-        </div>
+        <DocumentDownloadHeader :user="props.user" @navigateBack="navigateToView" />
 
-        <div :class="$style.cardsWrapper">
-            <div :class="$style.docCard">
-                <div class="icon-file" :class="$style.docIcon"></div>
-                <h3>Timesheet Annex</h3>
-                <p>Generates the annex with a breakdown of activities by time intervals and days.</p>
-                <button class="button primary" @click="downloadAnnex">Download Excel</button>
-            </div>
-            <div :class="$style.docCard">
-                <div class="icon-calendar-dark" :class="$style.docIcon"></div>
-                <h3>Monthly Timesheet</h3>
-                <p>Generates the monthly timesheet with a breakdown of activities by time intervals and days. Also attaches a Holiday & Leaves overview sheet.</p>
-                <button class="button primary" @click="downloadMonthlyTimesheet">Download Excel</button>
-            </div>
-        </div>
+        <DocumentDownloadCards 
+            @downloadAnnex="downloadAnnex" 
+            @downloadMonthlyTimesheet="downloadMonthlyTimesheet" 
+        />
 
         <DocumentSettings 
             v-model:documentUserName="documentUserName"
@@ -210,25 +184,7 @@ function navigateToView() {
         />
 
 
-        <div :class="$style.observationsSection">
-            <h3 style="margin-top: 0;">Custom observations</h3>
-            <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
-                Add any custom observations you want to appear at the bottom of the annex (e.g., details about delegations). 
-            </p>
-
-            <div v-for="(obs, index) in observations" :key="index" :class="$style.observationItem">
-                <input 
-                    type="text" 
-                    v-model="observations[index]" 
-                    placeholder="Write observation here..." 
-                />
-                <button class="button error" @click="removeObservation(index)" title="Delete row">✖</button>
-            </div>
-            
-            <button class="button" @click="addObservation" style="margin-top: 8px;">
-                &plus; Add Observation
-            </button>
-        </div>
+        <DocumentObservations v-model:observations="observations" />
     </div>
 </template>
 
@@ -238,84 +194,5 @@ function navigateToView() {
     max-width: 1400px;
     margin: 0 auto;
 }
-
-.header {
-    margin-bottom: 24px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.observationsSection {
-    background-color: var(--color-background-dark, #27272e);
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    padding: 24px;
-    margin-bottom: 24px;
-}
-
-.observationItem {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 12px;
-    align-items: center;
-}
-
-.observationItem input {
-    flex: 1;
-    padding: 10px;
-    border-radius: 4px;
-    border: 1px solid var(--color-border, #444);
-    background: var(--color-main-background, #181822);
-    color: var(--color-main-text, #fff);
-    font-size: 14px;
-}
-
-.cardsWrapper {
-    display: flex;
-    gap: 24px;
-    flex-wrap: wrap;
-    margin-bottom: 24px;
-}
-
-.docCard {
-    background-color: var(--color-background-dark, #27272e);
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    padding: 24px;
-    flex: 1;
-    min-width: 300px;
-    max-width: 400px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-}
-
-.docIcon {
-    width: 44px;
-    height: 44px;
-    background-size: 32px;
-    background-repeat: no-repeat;
-    background-position: left center;
-    opacity: 0.7;
-    margin-bottom: 8px;
-}
-
-.docCard h3 {
-    margin: 0;
-    font-size: 18px;
-    color: var(--color-main-text, #fff);
-}
-
-.docCard p {
-    color: #a1a1a1;
-    font-size: 14px;
-    line-height: 1.4;
-    flex-grow: 1;
-}
-
-
 
 </style>

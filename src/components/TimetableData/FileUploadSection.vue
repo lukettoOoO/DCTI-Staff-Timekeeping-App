@@ -28,7 +28,7 @@
 import { ref } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { calculateDuration } from '../utils/courseUtils'
+import { calculateDuration } from '../../utils/courseUtils'
 
 const emit = defineEmits(['uploadComplete', 'showInfo'])
 
@@ -103,10 +103,11 @@ async function submitForm() {
         emit('uploadComplete', { courses: mappedCourses, user })
 
     } catch (error: unknown) {
-        uploadStatus.value = "Error occurred while uploading."
         if (hasResponseData(error)) {
+            uploadStatus.value = error.response.data.error
             console.error("Server Error Message:", error.response.data.error)
         } else {
+            uploadStatus.value = "Error occurred while uploading (check if file uses the correct format)."
             console.error("Upload Error:", error)
         }
     }

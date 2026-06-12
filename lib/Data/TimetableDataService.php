@@ -39,6 +39,10 @@ class TimetableDataService {
         $daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
         foreach($spreadsheet->getAllSheets() as $sheet) {
+            if ($sheet->getSheetState() !== \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet::SHEETSTATE_VISIBLE) {
+                continue; // skip hidden sheets (e.g. from previous years)
+            }
+
             $sheetName = $sheet->getTitle();
             $mergedCells = $sheet->getMergeCells();
             $highestRow = $sheet->getHighestDataRow();
@@ -180,6 +184,10 @@ class TimetableDataService {
         }
 
         unlink($tempFilePath);
+
+        if (count($courses) === 0) {
+            throw new Exception("No activities extracted from the file. Please check if the file is in the correct format and try again.");
+        }
 
         return [
             'status' => 'OK',

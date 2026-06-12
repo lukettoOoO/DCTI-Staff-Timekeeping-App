@@ -78,9 +78,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { availableHours, activityTypeGroups, getActivityTypeLabel } from '../constants/activities'
-import type { Course } from '../utils/courseUtils'
-import { calculateDuration } from '../utils/courseUtils'
+import { availableHours, activityTypeGroups, getActivityTypeLabel } from '../../constants/activities'
+import type { Course } from '../../utils/courseUtils'
+import { calculateDuration } from '../../utils/courseUtils'
 
 const props = defineProps<{
     show: boolean,

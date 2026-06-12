@@ -3,12 +3,12 @@
         <div :class="$style.tableHeader">
            <div :class="$style.headerTextContent">
                 <h3>Extracted Courses</h3>
-                <p>You can edit/claim the extracted courses before saving them to your calendar.</p>
+                <p>You can edit/claim the extracted courses before saving them to your calendar. You can also add new courses to the list.</p>
                 <p style="color: #888; font-size: 13px; margin-top: 4px; line-height: 1.4;">
                     ⓘ <strong>Info:</strong> This is a temporary list. Your courses will be automatically saved to the calendar after you press the "Next: Timetable View" button.
                     Courses that match your name in the timetable have been automatically marked as yours.
-                    You can claim (<strong>Claim</strong>) the Unknown activities if they belong to you.
-                    When you are finished, click "Next: Timetable View" to see your final schedule.
+                    You can claim (<strong>Claim</strong>) any activities if they belong to you.
+                    When you are finished, click "Next: Timetable View" to see your schedule.
                 </p>
             </div>
 
@@ -145,11 +145,9 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import axios from '@nextcloud/axios'
-import { generateUrl } from '@nextcloud/router'
-import { activityTypeGroups, availableHours, daysOfWeek } from '../constants/activities'
-import { calculateDuration, isMyCourse } from '../utils/courseUtils'
-import type { Course } from '../utils/courseUtils'
+import { activityTypeGroups, availableHours, daysOfWeek } from '../../constants/activities'
+import { calculateDuration, isMyCourse, normalizeText } from '../../utils/courseUtils'
+import type { Course } from '../../utils/courseUtils'
 
 const props = defineProps<{
     coursesList: Course[],
@@ -242,14 +240,14 @@ const filteredCoursesList = computed(() => {
     }
 
     if (searchQuery.value.trim() !== '') {
-        const q = searchQuery.value.toLowerCase().trim()
+        const q = normalizeText(searchQuery.value).trim()
         list = list.filter(course => {
             return (
-                (course.activity || '').toLowerCase().includes(q) ||
-                (course.staff || '').toLowerCase().includes(q) ||
-                (course.location || '').toLowerCase().includes(q) ||
-                (course.type || '').toLowerCase().includes(q) ||
-                (course.day || '').toLowerCase().includes(q)
+                normalizeText(course.activity || '').includes(q) ||
+                normalizeText(course.staff || '').includes(q) ||
+                normalizeText(course.location || '').includes(q) ||
+                normalizeText(course.type || '').includes(q) ||
+                normalizeText(course.day || '').includes(q)
             )
         })
     }
@@ -262,23 +260,9 @@ function getOriginalIndex(fileredIndex: number): number {
     return internalCourses.value.findIndex(course => course === targetCourse)
 }
     
-async function deleteCourse(index: number) {
+function deleteCourse(index: number) {
     const realIndex = getOriginalIndex(index)
     if(realIndex !== -1) {
-        const courseToDelete = internalCourses.value[realIndex]
-        if (!courseToDelete) {
-            return
-        }
-
-        if (courseToDelete.id) {
-            try {
-                await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
-            } catch (error: any) {
-                const msg = error.response?.data?.error || error.message || 'Unknown error'
-                alert("Database deletion failed! Error: " + msg)
-                return
-            }
-        }
         const updated = [...internalCourses.value]
         updated.splice(realIndex, 1)
         internalCourses.value = updated
@@ -294,7 +278,7 @@ function startEdit(index: number) {
     }
 }
 
-async function saveEdit() {
+function saveEdit() {
     if(editingIndex.value !== null) {
         const originalCourse = internalCourses.value[editingIndex.value]
         if (!originalCourse) {
@@ -314,27 +298,6 @@ async function saveEdit() {
         }
 
         const updatedCourse = { ...originalCourse, ...editForm.value } as Course
-
-        if (isMyCourse(updatedCourse.staff, props.currentUser)) {
-            try {
-                const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), updatedCourse)
-                if (resp.data && resp.data.success) {
-                    updatedCourse.id = resp.data.activity_id
-                }
-            } catch (error: any) {
-                const msg = error.response?.data?.error || error.message || 'Unknown error'
-                alert("Could not add activity to database! Error: " + msg)
-                return
-            }
-        } 
-        else if (originalCourse.id) {
-            try {
-                await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${originalCourse.id}`))
-                updatedCourse.id = undefined
-            } catch (error) {
-                console.error("Error deleting activity from database!", error)
-            }
-        }
 
         const updated = [...internalCourses.value]
         updated[editingIndex.value] = updatedCourse
@@ -367,7 +330,7 @@ function addCourse() {
     }
 }
 
-async function claimCourse(course: Course, index: number) {
+function claimCourse(course: Course, index: number) {
     const realIndex = getOriginalIndex(index)
     if (realIndex === -1) return
 
@@ -379,28 +342,13 @@ async function claimCourse(course: Course, index: number) {
         return
     }
 
-    try {
-        const courseToSave = {
-            ...course,
-            staff: props.currentUser
-        }
-
-        const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), courseToSave)
-
-        if(response.data && response.data.success) {
-            const updated = [...internalCourses.value]
-            const target = updated[realIndex]
-            if (target) {
-                target.staff = props.currentUser
-                target.id = response.data.activity_id
-            }
-            internalCourses.value = updated
-            showToast(`Activity "${course.activity}" was added to your calendar.`);
-        }
-    } catch (error: any) {
-        const msg = error.response?.data?.error || error.message || 'Unknown error'
-        alert("Could not claim activity! Error: " + msg);
+    const updated = [...internalCourses.value]
+    const target = updated[realIndex]
+    if (target) {
+        target.staff = props.currentUser
     }
+    internalCourses.value = updated
+    showToast(`Activity "${course.activity}" was assigned to you.`);
 }
 </script>
 

@@ -86,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import { monthNames } from '../constants/activities'
+import { monthNames } from '../../constants/activities'
 
 const props = defineProps<{
     user: string
