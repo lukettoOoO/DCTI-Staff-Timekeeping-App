@@ -135,6 +135,10 @@ class ActivityController extends Controller {
             $body = json_decode($rawBody, true) ?? [];
             $courses = $body['courses'] ?? $body ?? [];
             
+            if (is_string($courses)) {
+                $courses = json_decode($courses, true) ?? [];
+            }
+            
             $savedIds = [];
 
             $this->dbConnection->beginTransaction();

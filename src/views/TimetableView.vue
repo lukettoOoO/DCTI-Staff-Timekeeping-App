@@ -4,7 +4,7 @@ import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { monthNames, timeSlots, activityColors, getActivityTypeLabel } from '../constants/activities'
 import { sameEditedActivity, formatHour, isMyCourse } from '../utils/courseUtils'
-import { addDays, startOfWeek, formatShortDate, formatLongDate, getWeeksForMonth, getWeekKey, isFixedHoliday, isValidTargetDay, weekKeysOverlap } from '../utils/dateUtils'
+import { addDays, startOfWeek, formatShortDate, formatLongDate, getWeeksForMonth, getWeekKey, isHoliday, isValidTargetDay, weekKeysOverlap } from '../utils/dateUtils'
 import { useCalendarState } from '../composables/useCalendarState'
 import CalendarHeader from '../components/TimetableView/CalendarHeader.vue'
 import CalendarGrid from '../components/TimetableView/CalendarGrid.vue'
@@ -170,7 +170,7 @@ async function fetchCoursesFromDB() {
                     }
                 }
                 if (coursesToBulkSave.length > 0) {
-                    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: JSON.stringify(coursesToBulkSave) })
+                    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
                 }
                 // Re-fetch to get actual assigned database IDs
                 const refreshed = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
@@ -328,7 +328,7 @@ async function persistActivity() {
                 }
             }
             
-            await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: JSON.stringify(coursesToBulkSave) })
+            await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
             await fetchCoursesFromDB() // Resync fresh IDs
             
             showAddModal.value = false
@@ -517,7 +517,7 @@ async function initializeCourses() {
 
         if (coursesToBulkSave.length > 0) {
             try {
-                const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: JSON.stringify(coursesToBulkSave) })
+                const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
                 if(resp.data && resp.data.success) {
                     // Refetch from database to secure actual database IDs instead of temporary ones
                     await fetchCoursesFromDB()

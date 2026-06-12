@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue'
-import { getWeeksForMonth, formatShortDate, formatLongDate, addDays, isFixedHoliday } from '../utils/dateUtils'
+import { getWeeksForMonth, formatShortDate, formatLongDate, addDays, isHoliday } from '../utils/dateUtils'
 import { daysOfWeek, monthNames } from '../constants/activities'
 
 export function useCalendarState() {
@@ -32,7 +32,7 @@ export function useCalendarState() {
         return daysOfWeek.map((dayName, index) => {
             const date = addDays(selectedWeek.value!.start, index)
             const isCurrent = date.getMonth() === currentMonth.value
-            const isHoliday = isFixedHoliday(date)
+            const holiday = isHoliday(date)
 
             return {
                 key: dayName,
@@ -40,8 +40,8 @@ export function useCalendarState() {
                 dateLabel: formatShortDate(date),
                 fullDateLabel: formatLongDate(date),
                 isCurrentMonth: isCurrent,
-                isHoliday: isHoliday,
-                isValid: isCurrent && !isHoliday
+                isHoliday: holiday,
+                isValid: isCurrent && !holiday
             }
         })
     })

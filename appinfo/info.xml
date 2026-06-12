@@ -20,7 +20,7 @@
 	<navigations>
 		<navigation>
 			<id>dctistafftimekeepingapp</id>
-			<name>DCTI Staff Timekeeping App</name>
+			<name>Timekeeping</name>
 			<route>dctistafftimekeepingapp.page.index</route>
 			<icon>app.svg</icon>
 			<type>link</type>

@@ -6,6 +6,7 @@ import LeavePeriods from '../components/DocumentDownload/LeavePeriods.vue'
 import DocumentDownloadHeader from '../components/DocumentDownload/DocumentDownloadHeader.vue'
 import DocumentDownloadCards from '../components/DocumentDownload/DocumentDownloadCards.vue'
 import DocumentObservations from '../components/DocumentDownload/DocumentObservations.vue'
+import AppFooter from '../components/DocumentDownload/AppFooter.vue'
 
 const props = defineProps({
     user: {
@@ -167,8 +168,9 @@ function navigateToView() {
             v-model:leavePeriods="leavePeriods"
         />
 
-
         <DocumentObservations v-model:observations="observations" />
+
+        <AppFooter />
     </div>
 </template>
 
