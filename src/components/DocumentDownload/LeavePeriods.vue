@@ -1,22 +1,10 @@
 <template>
     <div :class="$style.settingsSection">
-        <h3 style="margin-top: 0;">Leave Periods & Holidays</h3>
-        <p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
-            Set dynamic holidays like Easter, and define your leave periods. Working days will be calculated automatically.
-        </p>
+        <h3 style="margin-top: 0;">Leave Periods</h3>
 
         <div :class="$style.settingsFlex">
-            <div :class="$style.periodGroup" style="flex: 1; min-width: 200px;">
-                <label :class="$style.periodLabel">Catholic Easter Date</label>
-                <input type="date" :class="$style.periodInput" v-model="internalCatholicEasterDate" />
-            </div>
-            <div :class="$style.periodGroup" style="flex: 1; min-width: 200px;">
-                <label :class="$style.periodLabel">Orthodox Easter Date</label>
-                <input type="date" :class="$style.periodInput" v-model="internalOrthodoxEasterDate" />
-            </div>
         </div>
 
-        <h4 style="margin-top: 24px; margin-bottom: 12px; color: #fff;">Leave Periods</h4>
         <div v-for="(leave, index) in internalLeavePeriods" :key="index" :class="$style.leaveItem">
             <input type="date" v-model="leave.start" :class="$style.periodInput" />
             <span style="color: white; margin: 0 8px;">to</span>
@@ -34,26 +22,14 @@
 import { computed } from 'vue'
 
 const props = defineProps<{
-    catholicEasterDate: string
-    orthodoxEasterDate: string
     leavePeriods: Array<{start: string, end: string}>
 }>()
 
 const emit = defineEmits([
-    'update:catholicEasterDate',
-    'update:orthodoxEasterDate',
     'update:leavePeriods'
 ])
 
-const internalCatholicEasterDate = computed({
-    get: () => props.catholicEasterDate,
-    set: (val) => emit('update:catholicEasterDate', val)
-})
 
-const internalOrthodoxEasterDate = computed({
-    get: () => props.orthodoxEasterDate,
-    set: (val) => emit('update:orthodoxEasterDate', val)
-})
 
 const internalLeavePeriods = computed({
     get: () => props.leavePeriods,

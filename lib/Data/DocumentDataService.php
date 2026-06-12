@@ -21,10 +21,6 @@ class DocumentDataService {
         $this->tempManager = $tempManager;
     }
 
-    /**
-     * Calculates the week intervals for a given month.
-     * Week 1 always starts with the monday that precedes or matches the date of 1st of the month.
-     */
     private function getWeeksForMonth(int $year, int $month): array {
         $weeks = [];
         // find first day of the month
@@ -33,23 +29,20 @@ class DocumentDataService {
 
         $currentStart = clone $firstDayOfMonth;
         // if first day is not monday, going back to last day of monday
-        $dayOfWeek = (int)$currentStart->format('N');
-        if ($dayOfWeek !== 1) {
+        if ($currentStart->format('N') != 1) {
             $currentStart->modify('last monday');
         }
 
         $weekIndex = 0;
-        // continue adding weeks as long as the monday of the current week is in the requested month (or earlier)
         while ($currentStart <= $lastDayOfMonth) {
             $weekDates = [];
-            $dayIterator = clone $currentStart;
             for ($i = 0; $i < 7; $i++) {
-                $weekDates[] = clone $dayIterator;
-                $dayIterator->modify('+1 day');
+                $weekDates[] = (clone $currentStart)->modify("+{$i} days");
             }
+
             $weeks[] = [
                 'index' => $weekIndex,
-                'key' => "{$year}-{$month}-{$weekIndex}", // this key matches week_key in db
+                'key' => "{$year}-{$month}-{$weekIndex}",
                 'dates' => $weekDates
             ];
 
@@ -58,7 +51,42 @@ class DocumentDataService {
         }
 
         return $weeks;
+    }
 
+    private function getOrthodoxEasterDate(int $year): \DateTime {
+        $a = $year % 19;
+        $b = $year % 4;
+        $c = $year % 7;
+        $d = (19 * $a + 15) % 30;
+        $e = (2 * $b + 4 * $c + 6 * $d + 6) % 7;
+        $f = $d + $e;
+        
+        $month = ($f <= 9) ? 3 : 4;
+        $day = ($f <= 9) ? (22 + $f) : ($f - 9);
+        
+        $julianDate = new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day));
+        $julianDate->modify('+13 days');
+        return $julianDate;
+    }
+
+    private function getCatholicEasterDate(int $year): \DateTime {
+        $a = $year % 19;
+        $b = (int)($year / 100);
+        $c = $year % 100;
+        $d = (int)($b / 4);
+        $e = $b % 4;
+        $f = (int)(($b + 8) / 25);
+        $g = (int)(($b - $f + 1) / 3);
+        $h = (19 * $a + $b - $d - $g + 15) % 30;
+        $i = (int)($c / 4);
+        $k = $c % 4;
+        $L = (32 + 2 * $e + 2 * $i - $h - $k) % 7;
+        $m = (int)(($a + 11 * $h + 22 * $L) / 451);
+        
+        $month = (int)(($h + $L - 7 * $m + 114) / 31);
+        $day = (($h + $L - 7 * $m + 114) % 31) + 1;
+        
+        return new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day));
     }
 
     /**
@@ -111,12 +139,20 @@ class DocumentDataService {
                 $day = $dt->format('j');
                 $monthStr = $monthsRo[(int)$dt->format('n')];
                 $formattedName = "{$day} {$monthStr}: {$name}";
-                $holidays[$dt->format('Y-m-d')] = [
-                    'name' => $formattedName,
-                    'bgColor' => $bgColor,
-                    'textColor' => $textColor,
-                    'timestamp' => $dt->getTimestamp()
-                ];
+                $key = $dt->format('Y-m-d');
+                if (isset($holidays[$key])) {
+                    $holidays[$key]['name'] .= ' / ' . $name;
+                    // In case of overlap, the latter holiday's color takes precedence (e.g., Orthodox over Catholic)
+                    $holidays[$key]['bgColor'] = $bgColor;
+                    $holidays[$key]['textColor'] = $textColor;
+                } else {
+                    $holidays[$key] = [
+                        'name' => $formattedName,
+                        'bgColor' => $bgColor,
+                        'textColor' => $textColor,
+                        'timestamp' => $dt->getTimestamp()
+                    ];
+                }
             } catch (\Exception $e) {}
         };
         
@@ -147,50 +183,34 @@ class DocumentDataService {
         $addHoliday("$year-12-26", 'A doua zi de Crăciunul', '93C47D');
 
         // Dynamic Catholic
-        if ($catholicEaster) {
-            try {
-                $ce = new \DateTime($catholicEaster);
-                $gf = (clone $ce)->modify('-2 days');
-                $e2 = (clone $ce)->modify('+1 day');
-                $r1 = (clone $ce)->modify('+49 days');
-                $r2 = (clone $ce)->modify('+50 days');
+        try {
+            $ce = $this->getCatholicEasterDate($year);
+            $gf = (clone $ce)->modify('-2 days');
+            $e2 = (clone $ce)->modify('+1 day');
+            $r1 = (clone $ce)->modify('+49 days');
+            $r2 = (clone $ce)->modify('+50 days');
 
-                $addHoliday($gf->format('Y-m-d'), 'Vinerea Mare', '785E2F', '00FF00');
-                $addHoliday($ce->format('Y-m-d'), 'Paște HU', '785E2F', '00FF00');
-                $addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște HU', '785E2F', '00FF00');
-                $addHoliday($r1->format('Y-m-d'), 'Rusalii HU', '785E2F', '00FF00');
-                $addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii HU', '785E2F', '00FF00');
-            } catch (\Exception $e) {}
-        } else {
-            $addEmptyHoliday('Vinerea Mare (Catolic)', '785E2F', '00FF00');
-            $addEmptyHoliday('Paște HU', '785E2F', '00FF00');
-            $addEmptyHoliday('A doua zi de Paște HU', '785E2F', '00FF00');
-            $addEmptyHoliday('Rusalii HU', '785E2F', '00FF00');
-            $addEmptyHoliday('A doua zi de Rusalii HU', '785E2F', '00FF00');
-        }
+            $addHoliday($gf->format('Y-m-d'), 'Vinerea Mare (Catolic)', '785E2F', '00FF00');
+            $addHoliday($ce->format('Y-m-d'), 'Paște (Catolic)', '785E2F', '00FF00');
+            $addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște (Catolic)', '785E2F', '00FF00');
+            $addHoliday($r1->format('Y-m-d'), 'Rusalii HU', '785E2F', '00FF00');
+            $addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii HU', '785E2F', '00FF00');
+        } catch (\Exception $e) {}
 
         // Dynamic Orthodox
-        if ($orthodoxEaster) {
-            try {
-                $oe = new \DateTime($orthodoxEaster);
-                $gf = (clone $oe)->modify('-2 days');
-                $e2 = (clone $oe)->modify('+1 day');
-                $r1 = (clone $oe)->modify('+49 days');
-                $r2 = (clone $oe)->modify('+50 days');
+        try {
+            $oe = $this->getOrthodoxEasterDate($year);
+            $gf = (clone $oe)->modify('-2 days');
+            $e2 = (clone $oe)->modify('+1 day');
+            $r1 = (clone $oe)->modify('+49 days');
+            $r2 = (clone $oe)->modify('+50 days');
 
-                $addHoliday($gf->format('Y-m-d'), 'Vinerea Mare', 'F6B26B');
-                $addHoliday($oe->format('Y-m-d'), 'Paște ortodox', 'F6B26B');
-                $addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște ortodox', 'F6B26B');
-                $addHoliday($r1->format('Y-m-d'), 'Rusalii RO', 'F6B26B');
-                $addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii RO', 'F6B26B');
-            } catch (\Exception $e) {}
-        } else {
-            $addEmptyHoliday('Vinerea Mare (Ortodox)', 'F6B26B');
-            $addEmptyHoliday('Paște ortodox', 'F6B26B');
-            $addEmptyHoliday('A doua zi de Paște ortodox', 'F6B26B');
-            $addEmptyHoliday('Rusalii RO', 'F6B26B');
-            $addEmptyHoliday('A doua zi de Rusalii RO', 'F6B26B');
-        }
+            $addHoliday($gf->format('Y-m-d'), 'Vinerea Mare', 'F6B26B');
+            $addHoliday($oe->format('Y-m-d'), 'Paște ortodox', 'F6B26B');
+            $addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște ortodox', 'F6B26B');
+            $addHoliday($r1->format('Y-m-d'), 'Rusalii RO', 'F6B26B');
+            $addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii RO', 'F6B26B');
+        } catch (\Exception $e) {}
 
         // Sort by timestamp for chronological flow
         uasort($holidays, function($a, $b) {
@@ -1038,20 +1058,18 @@ class DocumentDataService {
         // holidays
         $holidays = ['01-01', '01-02', '01-06', '01-07', '01-24', '05-01', '06-01', '08-15', '11-30', '12-01', '12-25', '12-26'];
 
-        if (!empty($orthodoxEaster)) {
-            try {
-                $oe = new \DateTime($orthodoxEaster);
-                $holidays[] = (clone $oe)->modify('-2 days')->format('m-d');
-                $holidays[] = $oe->format('m-d');
-                $holidays[] = (clone $oe)->modify('+1 day')->format('m-d');
-                $holidays[] = (clone $oe)->modify('+49 days')->format('m-d');
-                $holidays[] = (clone $oe)->modify('+50 days')->format('m-d');
-            } catch (\Exception $e) {}
-        }
+        try {
+            $oe = $this->getOrthodoxEasterDate($year);
+            $holidays[] = (clone $oe)->modify('-2 days')->format('m-d');
+            $holidays[] = $oe->format('m-d');
+            $holidays[] = (clone $oe)->modify('+1 day')->format('m-d');
+            $holidays[] = (clone $oe)->modify('+49 days')->format('m-d');
+            $holidays[] = (clone $oe)->modify('+50 days')->format('m-d');
+        } catch (\Exception $e) {}
 
         if (!empty($catholicEaster)) {
             try {
-                $ce = new \DateTime($catholicEaster);
+                $ce = $this->getCatholicEasterDate($year);
                 $holidays[] = (clone $ce)->modify('-2 days')->format('m-d');
                 $holidays[] = $ce->format('m-d');
                 $holidays[] = (clone $ce)->modify('+1 day')->format('m-d');
@@ -1122,7 +1140,7 @@ class DocumentDataService {
                     $weekTotals[$col] += $duration;
                     $weekTotals['V'] += $duration;
                 } elseif (in_array($type, $delegationTypes)) {
-                    $weekTotals['S'] += ($duration / 8); 
+                    $weekTotals['S'] += $duration;
                 } elseif (isset($leaveTypes[$type])) {
                     $weekLeaves[] = $leaveTypes[$type];
                 } else {

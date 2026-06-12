@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { generateUrl } from '@nextcloud/router';
 import DocumentSettings from '../components/DocumentDownload/DocumentSettings.vue'
-import LeaveAndHolidays from '../components/DocumentDownload/LeaveAndHolidays.vue'
+import LeavePeriods from '../components/DocumentDownload/LeavePeriods.vue'
 import DocumentDownloadHeader from '../components/DocumentDownload/DocumentDownloadHeader.vue'
 import DocumentDownloadCards from '../components/DocumentDownload/DocumentDownloadCards.vue'
 import DocumentObservations from '../components/DocumentDownload/DocumentObservations.vue'
@@ -41,17 +41,6 @@ const customRank = ref('')
 const finalRank = computed(() => selectedRank.value === 'other' ? customRank.value : selectedRank.value)
 
 const crtNumber = ref('1')
-
-// New Dynamic Holiday variables
-const orthodoxEasterDate = ref('')
-const catholicEasterDate = ref('')
-
-// Initialize standard dates once year loads
-watch(selectedYear, (newYear) => {
-    // Defaults targeted for reference (can be adjusted dynamically by the user)
-    orthodoxEasterDate.value = `${newYear}-04-12` 
-    catholicEasterDate.value = `${newYear}-04-05`
-}, { immediate: true })
 
 watch(() => props.user, (newVal) => {
     if (!documentUserName.value) {
@@ -133,9 +122,6 @@ async function downloadMonthlyTimesheet() {
     params.append('academicRank', finalRank.value)
     params.append('crtNumber', crtNumber.value)
 
-    if (orthodoxEasterDate.value) params.append('orthodoxEaster', orthodoxEasterDate.value)
-    if (catholicEasterDate.value) params.append('catholicEaster', catholicEasterDate.value)
-
     const validLeaves = leavePeriods.value.filter(l => l.start !== '' && l.end !== '')
     if(validLeaves.length > 0) {
         params.append('leaves', JSON.stringify(validLeaves))
@@ -177,9 +163,7 @@ function navigateToView() {
             :yearOptions="yearOptions"
         />
 
-        <LeaveAndHolidays 
-            v-model:catholicEasterDate="catholicEasterDate"
-            v-model:orthodoxEasterDate="orthodoxEasterDate"
+        <LeavePeriods 
             v-model:leavePeriods="leavePeriods"
         />
 
