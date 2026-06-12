@@ -27,15 +27,9 @@ function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
     const endHour = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
 
     // Build the set of all weeks where the activity will be applied.
-    // When applying to all weeks, we target the academic year
-    const now = new Date()
-    const baseYear = now.getFullYear()
-    const yearsSpan: number[] = []
-    if (now.getMonth() >= 8) {
-        yearsSpan.push(baseYear, baseYear + 1)
-    } else {
-        yearsSpan.push(baseYear - 1, baseYear)
-    }
+    // We apply it to previous, current and next year based on calendar selection
+    const baseYear = currentYear.value
+    const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
     const targetWeeks = new Set<string>()
 
     for (const year of yearsSpan) {
@@ -156,14 +150,8 @@ async function fetchCoursesFromDB() {
             if (universalActivities.length > 0) {
                 isImporting.value = true
                 const coursesToBulkSave: Course[] = []
-                const yearsSpan: number[] = []
-                const now = new Date()
-                const baseYear = now.getFullYear()
-                if (now.getMonth() >= 8) {
-                    yearsSpan.push(baseYear, baseYear + 1)
-                } else {
-                    yearsSpan.push(baseYear - 1, baseYear)
-                }
+                const baseYear = currentYear.value
+                const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
                 for (const ua of universalActivities) {
                     const groupId = Math.floor(Math.random() * 1000000000)
                     for (const year of yearsSpan) {
@@ -318,14 +306,8 @@ async function persistActivity() {
         // If creating a NEW activity and applying to ALL weeks
         if (!editingCourse.value && selectedEditScope.value === 'all') {
             const coursesToBulkSave: Course[] = []
-            const yearsSpan: number[] = []
-            const now = new Date()
-            const baseYear = now.getFullYear()
-            if (now.getMonth() >= 8) {
-                yearsSpan.push(baseYear, baseYear + 1)
-            } else {
-                yearsSpan.push(baseYear - 1, baseYear)
-            }
+            const baseYear = currentYear.value
+            const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
             const groupId = Math.floor(Math.random() * 1000000000)
             
             for (const year of yearsSpan) {
@@ -458,14 +440,8 @@ async function initializeCourses() {
         let skippedCount = 0
         const coursesToBulkSave: Course[] = []
 
-        const yearsSpan: number[] = []
-        const now = new Date()
-        const baseYear = now.getFullYear()
-        if (now.getMonth() >= 8) {
-            yearsSpan.push(baseYear, baseYear + 1)
-        } else {
-            yearsSpan.push(baseYear - 1, baseYear)
-        }
+        const baseYear = currentYear.value
+        const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
 
         // Pre-group existing courses by week for O(1) lookup during bulk generation
         const coursesByWeek = new Map<string, Course[]>()
@@ -620,8 +596,13 @@ async function onDrop(event: DragEvent, newDay: string, newTime: string) {
 
     const course = draggedCourse.value;
     const startHourNum = parseInt(newTime.split(':')[0] || '0', 10)
-    const duration = course.duration_hours || 1
-    const endHourNum = startHourNum + duration
+    let duration = course.duration_hours || 1
+    let endHourNum = startHourNum + duration
+
+    if (endHourNum > 22) {
+        endHourNum = 22
+        duration = endHourNum - startHourNum
+    }
 
     if (checkOverlap(newDay, startHourNum, endHourNum, course)) {
         alert('Cannot move here. The activity overlaps with an existing one.')
@@ -633,6 +614,7 @@ async function onDrop(event: DragEvent, newDay: string, newTime: string) {
     course.day = newDay
     course.start_time = newTime
     course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
+    course.duration_hours = duration
 
     editingCourse.value = course
     newActivity.value = { ...course }
@@ -685,10 +667,16 @@ function onMouseMove(event: MouseEvent) {
         if(newDuration < 1) newDuration = 1 
         
         const startH = initialStartTimeHour.value
-        const endH = startH + newDuration
+        let endH = startH + newDuration
+
+        if (endH > 22) {
+            endH = 22
+            newDuration = endH - startH
+        }
 
         if (!checkOverlap(resizingCourse.value.day, startH, endH, resizingCourse.value)) {
             resizingCourse.value.duration_hours = newDuration
+            resizingCourse.value.end_time = endH.toString().padStart(2, '0') + ':00'
         }
 
     } else {

@@ -4,6 +4,7 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import { ref, onMounted, watch } from 'vue'
+import { getWeeksForMonth } from '../utils/dateUtils'
 
 import TimetableData from './TimetableData.vue'
 import TimetableView from './TimetableView.vue'
@@ -80,6 +81,30 @@ function toggleSidebar() {
     }
 }
 
+function resetCalendarToToday() {
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const todayTime = today.getTime()
+    
+    const year = today.getFullYear()
+    const month = today.getMonth()
+    
+    selectedYear.value = year
+    selectedMonth.value = month
+    
+    const weeks = getWeeksForMonth(year, month)
+    let wIndex = 0
+    for (let i = 0; i < weeks.length; i++) {
+        const start = weeks[i].start.getTime()
+        const end = weeks[i].end.getTime()
+        if (todayTime >= start && todayTime <= end) {
+            wIndex = i
+            break
+        }
+    }
+    selectedWeekIndex.value = wIndex
+}
+
 // handlers for custom events emitted by child components to navigate between views
 function handleGoToView(dataPayload) {
     if (dataPayload && dataPayload.courses) {
@@ -88,6 +113,7 @@ function handleGoToView(dataPayload) {
     if (dataPayload && dataPayload.user) {
         loggedInUser.value = dataPayload.user
     }
+    resetCalendarToToday()
     activeTab.value = 'view'
     
     openSidebar()
@@ -129,7 +155,7 @@ function handleGoToUpload() {
                 id="nav-view"
                 name="Timetable view"
                 :active="activeTab === 'view'"
-                @click="activeTab = 'view'"
+                @click="handleGoToView()"
             >
                 <template #icon>
                     <span class="icon-calendar-dark"></span>

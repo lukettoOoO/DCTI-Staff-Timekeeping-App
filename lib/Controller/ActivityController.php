@@ -98,6 +98,10 @@ class ActivityController extends Controller {
                 'edit_scope' => $body['edit_scope'] ?? 'current',
                 'parent_activity_id' => isset($body['parent_activity_id']) ? (int)$body['parent_activity_id'] : null
             ];
+            
+            if ($courseData['edit_scope'] === 'current') {
+                $courseData['parent_activity_id'] = null;
+            }
             $savedActivity = $this->activityService->saveActivity($userId, $courseData);
             $this->dbConnection->commit();
             return new DataResponse([
