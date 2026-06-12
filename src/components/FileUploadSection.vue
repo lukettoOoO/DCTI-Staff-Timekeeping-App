@@ -1,10 +1,11 @@
 <template>
     <div :class="$style.formContainer">
         <br></br>
-        <div style="display: flex; align-items: center; gap: 12px;">
-            <h2 style="margin: 0;">Upload a timetable .xlsx file</h2>
-            <button type="button" class="button" @click="$emit('showInfo')" title="Timetable Format Info" style="padding: 4px 10px; border-radius: 50%; font-weight: bold; font-size: 14px;">
-                ⓘ
+        <h2 style="margin: 0 0 12px 0;">Upload a timetable .xlsx file</h2>
+        
+        <div style="margin-bottom: 12px;">
+            <button type="button" class="button" @click="$emit('showInfo')" title="Timetable Format Info" style="padding: 4px 10px; font-weight: bold; font-size: 14px;">
+                See ideal timetable format
             </button>
         </div>
         <p>Please select an Excel file to extract the timetable data.</p>
