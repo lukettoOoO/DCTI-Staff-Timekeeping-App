@@ -5,7 +5,7 @@
 	<name>DCTI Staff Timekeeping App</name>
 	<summary>Nextcloud plugin for DCTI staff timekeeping application, fully integrated using Nextcloud APIs.</summary>
 	<description>The project aims at developing a Nextcloud plugin for implementing the timekeeping application for the staff of the Department of Computer and Information Technology. The application is fully integrated into the Nextcloud platform according to the Nextcloud documentation and using Nextcloud dedicated APIs.</description>
-	<version>1.0.1</version>
+	<version>1.0.2</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="luca.mihut@student.upt.ro" homepage="">Luca-Adrian Mihut</author>
 	<namespace>DCTIStaffTimekeepingApp</namespace>
