@@ -293,6 +293,43 @@ The request is sent by the frontend when the user clicks on the "Reset" button o
 Like the `deleteActivity()` method, it begins with validating the user and then passes the required parameters to the `deleteAllActivitiesForUser()` method of the `ActivityService` class to do the necessary deletion and return the result to the frontend.
 It returns a simple JSON array with the result of the operation.
 
+## [lib/DocumentController](../lib/DocumentController.php)
+
+This controller class is used mainly for Excel file read/write operations. It depends on `TimetableDataService` for timetable data parsing and extracting the activities and on `DocumentDataService` for generating the annex and monthly timesheet documents. It also uses `ActivityService` to get the activites saved in the database. `ITempManager` is an internal Nextcloud utility class for managing temporary files.
+
+The document generation methods `downloadAnnex()` and `downloadMonthlyTimesheet()` in this class use `DataDownloadResponse` to return the generated Excel file to the frontend. `DataDownloadResponse` is a Nextcloud class that is used to return a file to the frontend in order for the browser to download it. It takes three parameters: the file content (a string containing the file data), the file name (the name of the file to be downloaded) and the file type (the mime type of the file).
+
+The method `uploadExcel()` uses `DataResponse` to return the extracted activities from an uploaded Excel file. `DataResponse` is a Nextcloud class that is used to return a JSON response to the frontend.
+
+### `downloadAnnex(): DataDownloadResponse`
+
+This method responds to an HTTP `GET` request via the `'/download/annex' `route. Along with the request, the frontend provides: `userName`, `observations` filled in by the user, current `month` and `year`. The `userName` is provided to be able to create a file name for the annex document. `observations` are added to the annex document. 
+It validates the user, extracts the month and year from the request, gets all activities for the user from the database, generates an annex template using the `DocumentDataService` and returns a `DataDownloadResponse` containing the file content, the file name and the file type.
+
+The method uses `$username = $this->request->getParam('userName', $user->getDisplayName());` to extract the name of the user from the request. If no username is provided, it uses the user's display name from the user session. These names will be used to be filled in the annex document title. If the username contains spaces, they will be replaced by underscores to make the filename valid. If no username is found, the user's UID will be used.
+The observations are extracted from the request too (being transmitted as URL parameters). and are decoded from JSON format into a PHP array. These observations will be filled in the annex.
+The month and year are also extracted from the request.
+The activities of the user are extracted from the database using the `getActivitiesForUser()` method from the `ActivityService` class. This method takes the user id as parameter and returns an array of activities for the given user.
+The `generateAnnexTemplate()` method of the `DocumentDataService` class is then used to generate an annex template with the extracted activities and observations. This method takes as parameters an array of activities, an array of observations, a username and the month and year. It returns the path to the generated annex file.
+`DataDownloadResponse` doesn't take the temp file on the disk created by `generateAnnexTemplate()`, but rather the content of the file. So the `downloadAnnex()` method reads the file content from the path returned by `generateAnnexTemplate()` using `file_get_contents()` and then passes the content to `DataDownloadResponse`. It also closes the file handle for the opened temporary file and deletes the temporary file using `unlink()`. It also includes in the `DataDownloadResponse` the generated file name using the current logged in user's username (and the current month and year) and the file type (mime type). When `DataDownloadResponse` is returned to the frontend, it triggers the download of the annex file in the browser because Nextcloud adds specific headers to the response that tell the browser to download the file instead of displaying it. For example, it sets the `Content-Disposition` header to `attachment` and the `Content-Type` header to the mime type of the file.
+
+### `downloadMonthlyTimesheet(): DataDownloadResponse`
+
+This method responds to an HTTP GET request via the `'/download/monthly-timesheet'` route.
+The method is similar to `downloadAnnex()` but it receives a different set of parameters through the request. It receives the data from the filled in fields in the document settings section of the frontend: `academicRank` (the academic rank of the staff), `crtNumber` (the id that is being put in the table of the timesheet document), `orthodoxEaster` (the date of the orthodox easter), `catholicEaster` (the date of the catholic easter) for the calculation of easter related holidays in the timesheet, `leaves` (for the completion of leave periods in the timesheet).
+All these parameters are extracted one by one from the request using `getParam()`. After that, the `getActivitiesForUser()` method of the `ActivityService` class is called to get all the activities for the current user. Then, the `generateMonthlyTimesheetTemplate()` method of the `DocumentDataService` class is called to generate a monthly timesheet template with the extracted parameters from the request as parameters. It uses the same logic as `downloadAnnex()` to clean up the temp file and trigger the download by returning a `DataDownloadResponse`.
+
+### `uploadExcel(): DataResponse`
+
+This method responds to an HTTP `POST` request via the `'/upload-excel'` route. It returns a JSON file with the extracted activities from the uploaded parsed Excel file using the `TimetableDataService` class. The frontend uses this method to get the activities from the uploaded Excel file and display them in the frontend for the user to review and edit before saving them to the database and moving on to the calendar.
+
+The method starts with validating the received file through the `POST` request which is obtained using `getUploadedFile()` method from the `IRequest` class. It checks if the file is empty, if it has an error, or if it is not an Excel file (by checking the file extension). 
+It then uses `ITempManager` to create a temporary file and moves the uploaded file to the temporary file. This temporary file is only used to pass the file to the `TimetableDataService` class to be parsed. `TimetableDataService` parses and extracts all the activities from the Excel file, checks for valid time entries and returns an array of activities to be displayed in the frontend for the user to review and edit before saving them to the database and moving on to the calendar. The `DataResponse` class is used to return a JSON response to the frontend.
+The method also unlinks the temporary file to avoid memory leaks. It also handles errors and returns an empty response with the appropriate error message.
+
+
+
+
 
 
 
