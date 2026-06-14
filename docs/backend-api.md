@@ -224,5 +224,79 @@ graph TD
     class Template,Div,JS,CSS template;
 ```
 
+## [lib/ActivityController.php](../lib/ActivityController.php)
+
+Instead of rendering a page, `ActivityController` provides an APU for receiving data from the frontend (through HTTP requests) and writing and reading to the database, returning JSON responses.
+The ActivityController class uses the following tools:
+- `IUserSession $userSession` - User session object that contains information about the current user, the methods in the class need to know who the current user is getters from `$userSession` in order to obtain the user name or id
+- `ActivityService $activityService` - Service that handles activity-related operations, providing CRUD operations regarding activities; the activity objects/entities are prepared and handled within this service
+All methods in this class return a `DataResponse` object; this is a Nextcloud built-in class for returning JSON data.
+
+### `getActivities(): DataResponse`
+
+When the Vue.js frontend first loads up, it always calls this method to get the activites for the current user from the database and returning them to the frontend in JSON format.
+This method responds to a HTTP `GET` request via the route: `/activities`
+Based on the current Nextcloud session it validates the user using `$this->userSession->isLoggedIn()`. If the user is not logged in, it returns an errot JSON array. If the user is logged in, it calls the `getActivitiesForUser()` method of the `ActivityService` class to get the activities for the current user. The `getActivitiesForUser()` method of the `ActivityService` class returns a JSON array of activities for the current user. The JSON array is then returned to the frontend using Nextcloud's built-in method for returning JSON responses called `DataResponse`, where the JSON array is embedded within it. In case of error it returns a JSON array containing the error details.
+
+The pattern `Validate User -> Try to perform action -> Return JSON response (or error)` is used throughout the `ActivityController` class.
+
+### `saveActivity(): DataResponse`
+
+This is where all the data input from the Add/Edit frontend modals ends up, handling a single activity save, not a bulk one.
+This method responds to a HTTP `POST` request via the route: `/activities/save`.
+The method validates the user, and then begins a database transaction using the `$dbConnection` database connection. 
+
+PHP doesn't natively know how to read JSON from the request. Vue.js sends the activity data in JSON format through Axios. To read the JSON data from the request body, we use `file_get_contents('php://input')` to read the raw data from the request body and then `json_decode($rawBody, true)` to decode the JSON data into an array.
+
+```php
+$rawBody = file_get_contents('php://input');
+$body = json_decode($rawBody, true) ?? [];
+```
+*`php://input` is a read-only stream that allows you to read raw data from thes `POST` request body, and `json_decode($rawBody, true)` decodes the JSON data into an array.*
+*PHP provides a number of miscellaneous I/O streams that allow access to PHP's own input and output streams, the standard input, output and error file descriptors, in-memory* and disk-backed temporary file streams, and filters that can manipulate other file resources as they are read from and written to.*
+*`php://input` is a read-only stream that allows you to read raw data from the request body.*
+(https://www.php.net/manual/en/wrappers.php.php)
+The array is then broken down into each **required** activity variables: `$activity`, `$type`, `$day` `$ startTime`, `$endTime`. `$courseData` array is then created with the required and other optional values which can be received from the frontend or be given default values. (`'id'`, `'activity_name'`, `type`, `location`, `staff`, `day`, `start_time`, `end_time`, `duration_hours`, `week_key`, `edit_scope`, `parent_activity_id`)
+The `'edit_scope'` is used to determine if the activity is a singular one (current instance only) or a weekly/recurring one. The valid values for `'edit_scope'` are: `'current'` (singular, modifies only this specific occurrence) and `'all'` (weekly/recurring, modifies the entire series). The value for `'parent_activity_id'` is the id of the parent activity if it is part of a recurring series; it is set to null if it becomes a singular standalone activity.
+If the activity is a new one, the incoming id from the request body is `null`. The id will be assigned by the database upon creation of the new activity. (`INSERT` in database table `activities`)
+If the activity is an existing one, the incoming id will be the id of the existing activity in the database. (`UPDATE` in database table `activities`)
+The method passes the extracted `$courseData` to the `saveActivity()` method of the `ActivityService` class to do the necessary `INSERT` or `UPDATE` and return the saved object. Once this operation has been successful, `$this->dbConnection->commit()` is called to mark the success of the transaction and permanently save all the changes to the database.
+The method returns a succsess JSON array with the id of the activity that was saved to the frontend. The id is being sent because Vue.js needs to know the id of the activity that was saved to update the frontend with the new id (if it was a new one).
+If any exceptions have occurred during the process, the transaction is rolled back using `$this->dbConnection->rollBack()` in order to not leave any incomplete or corrupted data in the database and an error JSON array is returned to the frontend.
+
+### `saveActivities(): DataResponse`
+
+This method works similarly to `saveActivity()` method, except it saves multiple buld activites using  `ActivityService`.
+This method responds to a HTTP `POST` request via the route: `/activities/save-bulk`.
+It first validates the user, extraacts and decodes the JSON file from the `POST` request body (`php://input`). But this time, the request comes from the format in a list of avtivities form. So instead of expecting a single set of activity details, it expects a list of activities each with its own details: 
+```php
+$rawBody = file_get_contents('php://input');
+$body = json_decode($rawBody, true) ?? [];
+$courses = $body['courses'] ?? $body ?? [];
+```
+The activities may arrive from the frontend in the type of an array or an encoded string of an array, the method handles both cases.
+Then, it starts a database transaction using the `$dbConnection` database connection and starts iterating through the extracted list of courses array `$courses`, performing the same operations as the `saveActivity()` method for each activity in the list. The only difference is that this method collects the IDs of the saved activities in an array `$savedIds` and returns it to the frontend using Nextcloud's built-in method for returning JSON responses called `DataResponse`, where the JSON array is embedded within it.
+After the loop, it calls $this->dbConnection->commit() to commit the transaction and permanently save all the changes to the database. In case of error it returns a JSON array containing the error details and uses `rollBack()` to undo the transaction.
+
+### `deleteActivity(int|string $id, string $scope = 'current'): DataResponse`
+
+This method responds to an HTTP `DELETE` request via the `'activities/delete`' route, taking two parameters: the id of the activity to delete and the scope of the deletion. The scope can be `'current'` or `'series'`.
+Nextcloud reads directly from the url the parameter values (ex. `/activities/delete?id=45&scope=series`) and associates them with the method parameters by injecting them.
+The `$scope` parameter selects between deleting only the current instance of the activity or all instances of the recurring activity in the calendar.
+The method begins with validating the user. Then, the method passes the parameters to the `deleteActivity()` method of the `ActivityService` class to do the necessary deletion and return the result to the frontend.
+It returns a simple JSON array with the result of the operation.
+
+### `deleteAllActivities(): DataResponse`
+
+This method responds to an HTTP `DELETE` request via the `/activities/delete-all` route.
+The request is sent by the frontend when the user clicks on the "Reset" button of the calendar, which deletes all activities for the current user.
+Like the `deleteActivity()` method, it begins with validating the user and then passes the required parameters to the `deleteAllActivitiesForUser()` method of the `ActivityService` class to do the necessary deletion and return the result to the frontend.
+It returns a simple JSON array with the result of the operation.
+
+
+
+
+
+
 
 
