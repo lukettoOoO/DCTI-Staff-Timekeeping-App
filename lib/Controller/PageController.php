@@ -31,6 +31,7 @@ class PageController extends Controller {
 
     /**
      * Renders the main page of the app, providing initial state data for the frontend and dispatching an event to render the reference sidebar if needed.
+	 * The route is called when the app is launched using the Nextcloud sidebar. (the route being specified in the info.xml file)
      */
     #[NoCSRFRequired]
     #[NoAdminRequired]

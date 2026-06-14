@@ -1,4 +1,0 @@
- id | user_id | activity_name | staff | location | type | day | start_time | end_time | duration_hours | parent_activity_id | week_key 
-----+---------+---------------+-------+----------+------+-----+------------+----------+----------------+--------------------+----------
-(0 rows)
-

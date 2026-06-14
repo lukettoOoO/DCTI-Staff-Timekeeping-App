@@ -1141,6 +1141,7 @@ class DocumentDataService {
                     $weekTotals['V'] += $duration;
                 } elseif (in_array($type, $delegationTypes)) {
                     $weekTotals['S'] += $duration;
+                    $weekTotals['V'] += $duration;
                 } elseif (isset($leaveTypes[$type])) {
                     $weekLeaves[] = $leaveTypes[$type];
                 } else {

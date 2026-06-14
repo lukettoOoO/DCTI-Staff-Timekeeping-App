@@ -33,10 +33,13 @@ export function getWeeksForMonth(year: number, month: number) {
     let currentStart = startOfWeek(firstDayOfMonth)
     while (currentStart <= lastDayOfMonth) {
         const currentEnd = addDays(currentStart, 6)
+        let validStart = currentStart < firstDayOfMonth ? firstDayOfMonth : currentStart
+        let validEnd = currentEnd > lastDayOfMonth ? lastDayOfMonth : currentEnd
+
         weeks.push({
             start: currentStart,
             end: currentEnd,
-            label: `${formatShortDate(currentStart)} - ${formatShortDate(currentEnd)}`
+            label: `${formatShortDate(validStart)} - ${formatShortDate(validEnd)}`
         })
         currentStart = addDays(currentStart, 7)
     }
