@@ -14,6 +14,13 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
+/**
+ * This class is used to generate Excel files (annex and monthly timesheet).
+ * It uses the PhpSpreadsheet library to generate the Excel files.
+ * It contains methods for calculating the Orthodox and Catholic Easter dates.
+ * It also contains methods for calculating the working days between two dates, excluding weekends and specific holidays.
+ * It is used by the `DocumentController` class to generate the annex and monthly timesheet documents.
+ */
 class DocumentDataService {
     private ITempManager $tempManager;
     
@@ -21,32 +28,44 @@ class DocumentDataService {
         $this->tempManager = $tempManager;
     }
 
+    /**
+     * Calculates the weeks for a given month and year by the following rule:
+     * The first week starts on the first monday of the month, and each subsequent week starts on the following monday
+     * and continues until the last day of the month is included in a week.
+     * The function uses the `DateTime` class to calculate the weeks and stores the results in an array of weeks.
+     * @param int $year - The year for which to calculate the weeks
+     * @param int $month - The month for which to calculate the weeks
+     * @return array - An array of weeks, where each week is an array of dates, starting from monday and ending on sunday.
+     */
     private function getWeeksForMonth(int $year, int $month): array {
         $weeks = [];
         // find first day of the month
         $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
+        // find last day of the month
         $lastDayOfMonth = (clone $firstDayOfMonth)->modify('last day of this month');
 
         $currentStart = clone $firstDayOfMonth;
         // if first day is not monday, going back to last day of monday
-        if ($currentStart->format('N') != 1) {
+        if ($currentStart->format('N') != 1) { // 1-7, where 1 is monday and 7 is sunday
             $currentStart->modify('last monday');
         }
 
         $weekIndex = 0;
+        // loop through weeks until the last day of the month is included in a week
         while ($currentStart <= $lastDayOfMonth) {
             $weekDates = [];
+            // loop through days of the week
             for ($i = 0; $i < 7; $i++) {
-                $weekDates[] = (clone $currentStart)->modify("+{$i} days");
+                $weekDates[] = (clone $currentStart)->modify("+{$i} days"); // each element in the week is a `DateTime` object representing a day of the week (from monday to sunday)
             }
 
             $weeks[] = [
-                'index' => $weekIndex,
-                'key' => "{$year}-{$month}-{$weekIndex}",
-                'dates' => $weekDates
+                'index' => $weekIndex, // index of the week, starting from 0
+                'key' => "{$year}-{$month}-{$weekIndex}", // unique key for the week
+                'dates' => $weekDates // array of `DateTime` objects representing the days of the week (from monday to sunday)
             ];
 
-            $currentStart->modify('+7 days');
+            $currentStart->modify('+7 days'); // go to next week
             $weekIndex++;
         }
 
@@ -548,24 +567,29 @@ class DocumentDataService {
      * @param array $activities - an array of activities to be included in the template, each activity is an associative array with properties like 'day', 'start_time', 'duration_hours', 'type', etc.
      * @param array|string $observations - either a string with a single observation or an array of multiple observations to be included in the template
      * @param string|array $userName - either a string with the user's name or an array containing the user's name as its first element
+     * @param int|null $month - the month for which the template should be generated (default: current month)
+     * @param int|null $year - the year for which the template should be generated (default: current year)
+     * @return string - the path to the generated temporary file
      */
     public function generateAnnexTemplate(array $activities, array|string $observations = [], string|array $userName = '', ?int $month = null, ?int $year = null) {
-        if (is_string($observations) && is_array($userName)) {
+        if (is_string($observations) && is_array($userName)) { // in case the parameters are passed in the wrong order
             $resolvedUserName = $observations;
             $resolvedObservations = $userName;
-        } else {
+        } else { // normal parameter passing
             $resolvedUserName = is_string($userName) ? $userName : '';
             $resolvedObservations = is_array($observations) ? $observations : [];
         }
 
-        if($month === null) {
+        if($month === null) { // setting month to current month if not specified
             $month = (int)date('n');
         }
-        if($year === null) {
+        if($year === null) { // setting year to current year if not specified
             $year = (int)date('Y');
         }
 
+        // getting the weeks of the month
         $weeks = $this->getWeeksForMonth($year, $month);
+        // instantiate a new spreadsheet
         $spreadsheet = new Spreadsheet();
 
         // iterating through each week and creating a separate sheet
@@ -595,13 +619,22 @@ class DocumentDataService {
     }
 
     /**
-     * Builds visual layout of the sheet while filling in the data. (for only one week)
+     * Builds visual layout of the sheet in the annex while filling in the data. (for only one week)
+     * @param Worksheet $sheet - The sheet to build
+     * @param array $week - The week to build, each element of the array is a `DateTime` object representing a day of the week (from monday to sunday)
+     * @param int $month - The month of the week
+     * @param int $year - The year of the week
+     * @param string $userName - The name of the user
+     * @param array $observations - The observations of the user
+     * @param array $activities - The activities of the user
      */
     private function buildSheet(Worksheet $sheet, array $week, int $month, int $year, string $userName, array $observations, array $activities) {
+        // setting row heights
         $sheet->getRowDimension(4)->setRowHeight(40);
         $sheet->getRowDimension(7)->setRowHeight(30);
         $sheet->getRowDimension(8)->setRowHeight(35);
 
+        // setting default style for the sheet
         $sheet->getParent()->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
 
         // set column widths
@@ -664,7 +697,9 @@ class DocumentDataService {
         $days = ['Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă', 'Duminică'];
         $shortMonths = [1 => 'ian.', 2 => 'feb.', 3 => 'mar.', 4 => 'apr.', 5 => 'mai', 6 => 'iun.', 7 => 'iul.', 8 => 'aug.', 9 => 'sept.', 10 => 'oct.', 11 => 'nov.', 12 => 'dec.'];
         $holidays = ['01-01', '01-02', '01-06', '01-07', '01-24', '05-01', '06-01', '08-15', '11-30', '12-01', '12-25', '12-26'];
-        $colLetters = ['D', 'E', 'F', 'G', 'H', 'I', 'J'];
+        $colLetters = ['D', 'E', 'F', 'G', 'H', 'I', 'J']; // these are the columns which contain the headers of the days of the week
+        
+        // filling in the days of the week headers
         foreach ($week ['dates'] as $i => $dateObj) {
             $col = $colLetters[$i];
             $dayLabel = $days[$i] . "\n" . $dateObj->format('d') . ' ' . $shortMonths[(int)$dateObj->format('n')];
@@ -682,6 +717,7 @@ class DocumentDataService {
         foreach($times as $time) {
             $sheet->setCellValue('C' . $row, $time);
             
+            // lock the cells for this time slot if the day is a holiday or the day is in another month instead of one received as method parameter
             foreach ($week['dates'] as $i => $dateObj) {
                 $col = $colLetters[$i];
                 
@@ -726,35 +762,40 @@ class DocumentDataService {
         foreach ($weekActivities as $act) {
             $dayName = $act['day'];
             if(!isset($dayColumnMap[$dayName])) {
-                continue;
+                continue; // if not a valid name of day, skip
             }
 
-            $dayIndex = array_search($dayName, array_keys($dayColumnMap));
-            $dateObj = $week['dates'][$dayIndex];
+            $dayIndex = array_search($dayName, array_keys($dayColumnMap)); // returns the index of the day of the week (0-6)
+            $dateObj = $week['dates'][$dayIndex]; // returns the date of the day of the week
 
-            $isOtherMonth = (int)$dateObj->format('n') !== $month;
-            $isHoliday = in_array($dateObj->format('m-d'), $holidays);
+            $isOtherMonth = (int)$dateObj->format('n') !== $month; // if the month is not the same as the one in the method parameter, skip
+            $isHoliday = in_array($dateObj->format('m-d'), $holidays); // if the day is a holiday, skip
             if ($isOtherMonth || $isHoliday) {
-                continue;
+                continue; // if it's another month or a holiday, skip
             }
 
 
-            $colLetter = $dayColumnMap[$dayName];
-            $time = $act['start_time'] ?? '08:00';
-            $duration = (int)($act['duration_hours'] ?? 1);
-            $type = $act['type'] ?? '';
+            $colLetter = $dayColumnMap[$dayName]; // returns the column letter for the day of the week
+            $time = $act['start_time'] ?? '08:00'; // returns the start time of the activity
+            $duration = (int)($act['duration_hours'] ?? 1); // returns the duration of the activity in hours
+            $type = $act['type'] ?? ''; // returns the type of the activity
 
-            $startHour = (int)explode(':', $time)[0];
-            $abbreviation = $typeAbbreviationMap[$type] ?? $type;
+            $startHour = (int)explode(':', $time)[0]; // returns the start hour of the activity
+            $abbreviation = $typeAbbreviationMap[$type] ?? $type; // returns the abbreviation of the activity type
 
+            // injecting the activities in the cells
+            // iterate over each hour in the activity
             for($i = 0; $i < $duration; $i++) {
-                $currentHour = $startHour + $i;
+                $currentHour = $startHour + $i; // calculates the current hour of the activity
+                // if the current hour is within the working hours of the timekeeping annex and calendar (08:00 - 21:00)
                 if($currentHour >= 8 && $currentHour <= 21) {
-                    $targetRow = 9 + ($currentHour - 8);
+                    $targetRow = 9 + ($currentHour - 8); // calculates the target row for the current hour, where it should be in the annex table
 
+                    // injects the abbreviation in the appropriate cell
                     $sheet->setCellValue($colLetter . $targetRow, $abbreviation);
                     $sheet->getStyle($colLetter . $targetRow)->getFont()->setBold(true);
-
+                    
+                    // if the activity is not a non-working activity, it adds the duration to the daily total for that day of the week (if it's within the working hours)
                     if(!in_array($abbreviation, $nonWorkingAbbreviations)) {
                         $dailyTotals[$colLetter]++;
                     }

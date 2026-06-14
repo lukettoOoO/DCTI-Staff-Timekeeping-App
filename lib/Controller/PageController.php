@@ -14,6 +14,11 @@ use OCP\IRequest;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
 use OCP\EventDispatcher\IEventDispatcher;
 
+/**
+ * This class handles requests for rendering the main page of the app.
+ * It uses the `TemplateResponse` class to render the frontend vue app.
+ * It uses the `EventDispatcher` class to dispatch an event to render the reference sidebar if needed.
+ */
 class PageController extends Controller {
 	private IEventDispatcher $eventDispatcher;
 

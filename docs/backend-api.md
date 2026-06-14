@@ -224,7 +224,9 @@ graph TD
     class Template,Div,JS,CSS template;
 ```
 
-## [lib/ActivityController.php](../lib/ActivityController.php)
+## [lib/ActivityController.php](../lib/Controller/ActivityController.php)
+
+All controllers use the `Controller` class as its parent class, which is a base class for all controllers in Nextcloud; this class provides common functionality to all controllers, such as the ability to dispatch events and the ability to get the current user session. In order to use these tools the required services must be injected into the constructor of the controller.
 
 Instead of rendering a page, `ActivityController` provides an APU for receiving data from the frontend (through HTTP requests) and writing and reading to the database, returning JSON responses.
 The ActivityController class uses the following tools:
@@ -293,7 +295,7 @@ The request is sent by the frontend when the user clicks on the "Reset" button o
 Like the `deleteActivity()` method, it begins with validating the user and then passes the required parameters to the `deleteAllActivitiesForUser()` method of the `ActivityService` class to do the necessary deletion and return the result to the frontend.
 It returns a simple JSON array with the result of the operation.
 
-## [lib/DocumentController](../lib/DocumentController.php)
+## [lib/DocumentController](../lib/Controller/DocumentController.php)
 
 This controller class is used mainly for Excel file read/write operations. It depends on `TimetableDataService` for timetable data parsing and extracting the activities and on `DocumentDataService` for generating the annex and monthly timesheet documents. It also uses `ActivityService` to get the activites saved in the database. `ITempManager` is an internal Nextcloud utility class for managing temporary files.
 
@@ -327,10 +329,101 @@ The method starts with validating the received file through the `POST` request w
 It then uses `ITempManager` to create a temporary file and moves the uploaded file to the temporary file. This temporary file is only used to pass the file to the `TimetableDataService` class to be parsed. `TimetableDataService` parses and extracts all the activities from the Excel file, checks for valid time entries and returns an array of activities to be displayed in the frontend for the user to review and edit before saving them to the database and moving on to the calendar. The `DataResponse` class is used to return a JSON response to the frontend.
 The method also unlinks the temporary file to avoid memory leaks. It also handles errors and returns an empty response with the appropriate error message.
 
+## [lib/Data/DocumentDataService.php](../lib/Data/DocumentDataService.php)
 
+This class is used by the `DocumentController` class to generate Excel files (annex and monthly timesheet) and for other document related operations. It uses the `PhpSpreadsheet` library to generate the Excel files.
+Generation of an Excel file involves (a lot of) manual method calls of the `PhpSpreadsheet` library. The `PhpSpreadsheet` library provides a set of classes and methods that allow you to create and manipulate Excel files. It is a powerful library that allows you to create complex Excel files with various formatting and features. Documentation: https://phpspreadsheet.readthedocs.io/en/latest/. Each detail is handled by the method in this library: formatting of each cell, merging of cells, fonts, borders, alignment, and value injection.
+Because the usage of the library is quite extensive in my code (and that's why there are so many lines of code here), I will give some examples of use cases of the most used methods of the library:
+- **Instantiating the spreadsheet and managing sheets:**
+```php
+$spreadsheet = new Spreadsheet(); // instantiating the spreadsheet (an Excel workbook object)
+$sheet = $spreadsheet->getActiveSheet(); // get the default sheet
+$newSheet = $spreadsheet->createSheet(); // create an additional sheet
+$newSheet->setTitle('TCMDD-sapt-1'); // set sheet title
+```
+- **Writing values to cells:**
+```php
+$sheet->setCellValue('A1', 'Universitatea Politehnica Timișoara');
+// can also include line breaks if WrapText is enabled
+$sheet->setCellValue('A7', "Nume și prenume\ncadru didactic");
+```
+- **Merging cells:**
+```php
+$sheet->mergeCells('C4:I4'); // merges all cells from C4 to I4 into a single cell
+```
+- **Styling fonts (bold/italic, font family, font size):**
+```php
+// setting bold font for a specific cell
+$sheet->getStyle('E5')->getFont()->setBold(true);
+// setting global default font family and size for the entire spreadsheet
+$sheet->getParent()->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
+```
+- **Adjusting column widths and row heights:**
+```php
+$sheet->getColumnDimension('A')->setWidth(18); // set column width
+$sheet->getRowDimension(4)->setRowHeight(40); // set row height
+```
+- **Aligning text and wrapping:**
+```php
+$sheet->getStyle('A7')->getAlignment()
+    ->setWrapText(true) // allow text to break on a new line
+    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+    ->setVertical(Alignment::VERTICAL_CENTER);
 
+```
+-**Adding borders and background colors:**
+```php
+$sheet->getStyle('A1:B10')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+$sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD9D9D9');
+```
+- **Saving the generated file:**
+```php
+$writer = new Xlsx($spreadsheet);
+$writer->save($tempFilePath); // saves the physical file to the server disk
+```
 
+This class has two main function for the two main documents generated by this app: `generateAnnexTemplate()` and `generateMonthlyTimesheetTemplate()`. Beside extensive usage of the `PhpSpreadsheet` library, they also have various helper methods that are used to generate the documents, such as `getWeeksForMonth()`, `getOrthodoxEasterDate()`, `getCatholicEasterDate()`, and `getWorkingDays()`.
 
+### `generateAnnexTemplate(...): string`
+
+This is the method which generates the annex by building its template and injecting the data into the template.
+It returns the path of the generated temporary file in which the generated Excel file is stored.
+The steps the method follows are:
+1. Validate parameters and ensure they are in the correct format
+2. Instantiate the main spreadsheet and creating a separate sheet for each week in the month (the weeks are calculated using the `getWeeksForMonth` helper method from this class)
+3. The template is created visually using the `buildSheet` method in this class
+4. The spreadsheet is then saved to the disk of the server as a temporary file using `ITempManager` class
+5. The method then returns the path to the temporary file which contains the generated annex Excel file.
+
+### `getWeeksForMonth(int $year, int $month): array`
+
+(https://www.php.net/manual/en/class.datetime.php)
+The `DateTime` PHP library is pretty useful for manipulating dates because it understands english keywords. The weeks in the timekeeping documents must be strict, meaing that the weeks must start on a monday and end on a sunday.
+The method finds the first monday of the month and then creates weeks of 7 days until the end of the month is included in a week.
+It then returns the an array of weeks, where each week is an array of 7 `DateTime` objects representing the days of the week (from monday to sunday), along with an index and a key for each week.
+
+### `buildSheet(...): void`
+
+This method is called for every sheet representing a week in the annex.
+`PhpSpreadsheet` library was used as described in the examples above in order to format the sheets based on the example annex documents I received from my coordinator.
+1. The static layout and headers are constructed using the library
+2. Fill in the days of week headers
+3. Lock the cells for the time slots where the day is a holiday or the day is in another month instead of one received as method parameter
+4. Mapping each monthly timesheet activity sub-category to an annex category (ex. `'Curs' => 'A I (C)'`, `'Documentare pentru cercetare' => 'B'`), initializing daily totals and non-working activities which should not count in the timekeeping
+5. Injecting the activities in the cells:
+    - Filtering the activities for the current week from the total activities array by matching their week key to the current week key for the sheet (week keys are represented in the format `2026-6-1`) (if `week_key` is `null` that means that the activity is recurring and should be kept, since it takes place in all weeks)
+    - For each activity, it determines the exact calendar date (the DateTime object) based on the day's name index, which allows it to check for holidays and overlapping months before injecting the data.
+    - For each activity, it injects the data in the appropriate cell (ex. if the activity type is "Curs" and is on a monday, it will be injected in column `D`, each column from `D` to `J` corresponds to a weekday)
+    - The time slots for each activity are calculated based on the `start_time` and `end_time` of the activity (the times are split into one hour intervals)
+    - If an activity takes three hours, for example, it must take over three cells in the annex table
+    - The activities are placed in the table starting from under the header row (row 9 - baseRow) to the last row above the daily totals row (row 22)
+    - I use the following formula to find the right row for each activity: `targetRow = baseRow + (currentHour - baseHour)`, where baseHour is 8 (because the timetable starts at 08:00) and baseRow is 9 (because row 9 is the first row of the timetable grid in the Excel template) so the formula becomes `$targetRow = 9 + ($currentHour - 8)`
+    - Then I merge the current column letter corresponding to the day of the activity and the obtained `$targetRow` from the formula above, and set the obtained cell value to the abbreviation of the category of the activity
+    - If the activity is not a leave, the hours of the activity are added to the daily totals of the respective day (right under the cells for hour 21:00)
+6. Adding more formatting, calculating the grand total of hours worked in the resepctive week (excluding non-workiing activities like leaves), building the legend (it's just hardcoded data found in every sheet, formatted and injected)
+7. Adding the observations section, starting from row `$startRow = 25`; looping through the passed observations list as argument and injecting each observation into the sheet, row by row
+
+    
 
 
 

@@ -1,3 +1,6 @@
+<!-- 
+This file is the metadata file for the app.
+-->
 <?xml version="1.0"?>
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd"> <!-- this tells the Nextcloud instance to validate this xml file against the Nextcloud apps info schema, if the xml file is not valid, the app will not be installed or it will be disabled-->

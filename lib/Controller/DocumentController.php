@@ -17,6 +17,12 @@ use OCA\DCTIStaffTimekeepingApp\Data\DocumentDataService;
 use OCA\DCTIStaffTimekeepingApp\Service\ActivityService;
 use OCP\ITempManager;
 
+/**
+ * This class handles requests for document generation and download. 
+ * It uses the DocumentDataService class to generate the annex and monthly timesheet documents. It also uses the ActivityService class to get the activities saved in the database.
+ * It uses the ITempManager class to manage temporary files.
+ * It uses the `Controller` class as its parent class, which is a base class for all controllers in Nextcloud.
+ */
 class DocumentController extends Controller {
 	private IUserSession $userSession;
 	private TimetableDataService $timetableDataService;
