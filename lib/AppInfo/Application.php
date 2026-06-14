@@ -34,10 +34,12 @@ class Application extends App implements IBootstrap {
 	 * - composer autoloader
 	 * - application services
 	 * - event listeners
+	 * - routes
 	 * - ...
 	 * @param IRegistrationContext $context - The registration context provided by the Nextcloud instance
 	 */
 	public function register(IRegistrationContext $context): void {
+		// in my case, the routes are directly defined through php annotations in the controller classes and Nextcloud automatically handles them
 	}
 
 	/**
@@ -45,5 +47,6 @@ class Application extends App implements IBootstrap {
 	 * @param IBootContext $context - The boot context provided by the Nextcloud instance
 	 */
 	public function boot(IBootContext $context): void {
+		// this is where the registered elements in the register() method are booted
 	}
 }

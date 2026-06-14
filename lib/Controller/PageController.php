@@ -13,38 +13,35 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\AppFramework\Services\IInitialState;
 
 class PageController extends Controller {
 	private IEventDispatcher $eventDispatcher;
-	private IInitialState $initialStateService;
 
+	/**
+	 * Constructs the controller class and injects the services
+	 * @param string $appName - the name of the application
+	 * @param IRequest $request - requests interface; provides information about the current request
+	 * @param IEventDispatcher $eventDispatcher - event dispatcher interface; provides a way to dispatch events
+	 */
 	public function __construct(
 		string $appName, 
 		IRequest $request,
-		IEventDispatcher $eventDispatcher,
-		IInitialState $initialStateService) {
+		IEventDispatcher $eventDispatcher) {
 			parent::__construct($appName, $request);
 			$this->eventDispatcher = $eventDispatcher;
-			$this->initialStateService = $initialStateService;
 	}
 
     /**
-     * Renders the main page of the app, providing initial state data for the frontend and dispatching an event to render the reference sidebar if needed.
+     * Renders the main page of the app and dispatches an event to render the reference sidebar if needed.
 	 * The route is called when the app is launched using the Nextcloud sidebar. (the route being specified in the info.xml file)
+	 * @param ?string $getParameter - optional parameter that can be passed to the route (ex. a file path)
+	 * @return TemplateResponse - the response that is returned to the frontend, loading the frontend vue app
      */
-    #[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'GET', url: '/')]
+    #[NoCSRFRequired] // this annotation is used to indicate that this route does not require CSRF protection
+    #[NoAdminRequired] // this annotation is used to indicate that this route does not require admin privileges
+    #[FrontpageRoute(verb: 'GET', url: '/')] // this annotation is used to indicate that this route responds to a GET request from the Nextcloud sidebar, and the URL is "/"
 	public function index(?string $getParameter): TemplateResponse {
-		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent());
-		$xlFilePath = "";
-		$timetableData = [];
-		$state = [
-			'xl_file_path' => $xlFilePath,
-			'timetable_data' => $timetableData
-		];
-		$this->initialStateService->provideInitialState('initial-state', $state);
-		return new TemplateResponse(Application::APP_ID, 'index');
+		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent()); // dispatches an event to render the reference sidebar if needed
+		return new TemplateResponse(Application::APP_ID, 'index'); // calls templates/index.php template that loads up the frontend vue app
 	}
 }
