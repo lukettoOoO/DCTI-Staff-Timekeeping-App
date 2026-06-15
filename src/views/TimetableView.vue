@@ -143,42 +143,7 @@ async function fetchCoursesFromDB() {
     try {
         const response = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
         if(response.data && response.data.activities) {
-            const activities = response.data.activities
-            const universalActivities = activities.filter((c: Course) => !c.week_key)
-            
-            // Auto-migrate any legacy activities that don't have a week_key into individual weeks
-            if (universalActivities.length > 0) {
-                isImporting.value = true
-                const coursesToBulkSave: Course[] = []
-                const baseYear = currentYear.value
-                const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
-                for (const ua of universalActivities) {
-                    const groupId = Math.floor(Math.random() * 1000000000)
-                    for (const year of yearsSpan) {
-                        for (let month = 0; month < 12; month++) {
-                            const weeksCount = getWeeksForMonth(year, month).length
-                            for (let w = 0; w < weeksCount; w++) {
-                                if (isValidTargetDay(year, month, w, ua.day)) {
-                                    const weekKey = getWeekKey(year, month, w)
-                                    coursesToBulkSave.push({ ...ua, id: undefined, week_key: weekKey, parent_activity_id: groupId } as Course)
-                                }
-                            }
-                        }
-                    }
-                    if (ua.id) {
-                        await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${ua.id}`)).catch(() => {})
-                    }
-                }
-                if (coursesToBulkSave.length > 0) {
-                    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
-                }
-                // Re-fetch to get actual assigned database IDs
-                const refreshed = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
-                localCourses.value = refreshed.data.activities || []
-                isImporting.value = false
-            } else {
-                localCourses.value = activities
-            }
+            localCourses.value = response.data.activities
         }
     } catch(error: any) {
         const msg = error.response?.data?.error || error.message || 'Unknown error'
@@ -186,10 +151,6 @@ async function fetchCoursesFromDB() {
         alert("Could not fetch activities from database! Error: " + msg)
     }
 }
-
-
-
-
 
 // create a list only with current logged in user's courses
 const myCourses = computed(() => {
@@ -218,8 +179,6 @@ const newActivity = ref<Partial<Course>>({
     end_time: '09:00',
     duration_hours: 1
 })
-
-
 
 // when user clicks on an empty slot in the calendar, open the add activity modal with the day and start time pre-filled based on the clicked slot, and end time defaulting to one hour later, which provides a convenient way for users to quickly add activities directly from the calendar view
 function openAddModal(day: string, time: string) {
@@ -258,7 +217,7 @@ function checkOverlap(day: string, startHour: number, endHour: number, excludeCo
     const weekToCheck = targetWeekKey || getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
     
     for (const c of localCourses.value) {
-        if (c.day === day && c !== excludeCourse && (c.week_key === weekToCheck || !c.week_key)) {
+        if (c.day === day && c !== excludeCourse && c.week_key === weekToCheck) {
             const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
             const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
             
@@ -446,7 +405,7 @@ async function initializeCourses() {
         // Pre-group existing courses by week for O(1) lookup during bulk generation
         const coursesByWeek = new Map<string, Course[]>()
         for (const c of localCourses.value) {
-            const key = c.week_key || 'universal'
+            const key = c.week_key!
             if (!coursesByWeek.has(key)) coursesByWeek.set(key, [])
             coursesByWeek.get(key)!.push(c)
         }
@@ -552,7 +511,7 @@ const currentWeekCoursesMap = computed(() => {
     const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
     const map = new Map<string, Course>()
     for (const course of localCourses.value) {
-        if (course.week_key === currentWeekKey || !course.week_key) {
+        if (course.week_key === currentWeekKey) {
             map.set(`${course.day}_${course.start_time}`, course)
         }
     }

@@ -73,7 +73,7 @@ class ActivityController extends Controller {
 
 	/**
 	 * Store or update activity from JSON body. The JSON body contains all the data for a single activity, being sent to the server using a HTTP POST request.
-     * The JSON body looks like this: { "id": null, "activity": "Activity Name", "type": "Course", "day": "Monday", "start_time": "08:00", "end_time": "17:00", "duration_hours": 1, "week_key": null }
+     * The JSON body looks like this: { "id": null, "activity": "Activity Name", "type": "Course", "day": "Monday", "start_time": "08:00", "end_time": "17:00", "duration_hours": 1, "week_key": "2026-6-1" }
      * The JSON body can also contain additional fields: "location", "staff", "parent_activity_id", "edit_scope", this field indicates the scope of the change.
      * @return DataResponse
 	 */
@@ -123,7 +123,7 @@ class ActivityController extends Controller {
                 'start_time' => $start_time, // required
                 'end_time' => $end_time, // required
                 'duration_hours' => (float)($body['duration_hours'] ?? 1), // optional, default value is 1
-                'week_key' => $body['week_key'] ?? null, // optional, used for determining if the activity is a singular one or a weekly/recurring one
+                'week_key' => $body['week_key'] ?? null, // optional, specifies the week the activity belongs to
                 'edit_scope' => $body['edit_scope'] ?? 'current', // optional, default value is 'current'
                 'parent_activity_id' => isset($body['parent_activity_id']) ? (int)$body['parent_activity_id'] : null // optional
             ];
