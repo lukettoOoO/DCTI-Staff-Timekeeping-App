@@ -1,7 +1,67 @@
 # Backend (PHP/Nextcloud API)
-This section describes how the the backend APIs and business logic works.
+This section describes how the backend APIs and business logic works.
 
 The backend is implemented as a Nextcloud app written in PHP. It uses the Nextcloud API to interact with the Nextcloud platform.
+
+### High-Level Backend Architecture
+
+```mermaid
+graph TD
+    User((User / Browser))
+    
+    subgraph Nextcloud_Core [Nextcloud Core]
+        NC[Nextcloud App Manager]
+        Router[Nextcloud Router]
+    end
+    
+    subgraph App_Initialization [App Initialization]
+        InfoXML[appinfo/info.xml - Metadata and Routes]
+        AppPHP[AppInfo/Application.php - Bootstrap]
+    end
+    
+    subgraph Controllers
+        PageCtrl[PageController - Serves Frontend]
+        ActCtrl[ActivityController - JSON API]
+        DocCtrl[DocumentController - Files API]
+    end
+    
+    subgraph Services
+        ActSvc[ActivityService - Database CRUD]
+        TimeSvc[TimetableDataService - Extract Excel]
+        DocSvc[DocumentDataService - Generate Excel]
+    end
+    
+    subgraph Data_Layer [Data Layer]
+        DB[(Database)]
+        FSTemp[Temporary Files]
+    end
+    
+    %% Bootstrapping Flow
+    NC -->|Reads| InfoXML
+    NC -->|Instantiates| AppPHP
+    
+    %% Routing
+    User -->|HTTP Requests| Router
+    Router -->|GET /| PageCtrl
+    Router -->|API /activities| ActCtrl
+    Router -->|API /upload and /download| DocCtrl
+    
+    %% Controllers to Services
+    PageCtrl -->|Renders| Vue[templates/index.php - Vue App]
+    Vue -.->|Async API Calls| ActCtrl
+    Vue -.->|Upload / Download| DocCtrl
+    
+    ActCtrl -->|Reads / Writes| ActSvc
+    DocCtrl -->|Uses| TimeSvc
+    DocCtrl -->|Uses| DocSvc
+    DocCtrl -->|Gets User Data| ActSvc
+    
+    %% Services to Data
+    ActSvc -->|SQL Queries| DB
+    TimeSvc -->|Parses .xlsx| FSTemp
+    DocSvc -->|Generates .xlsx| FSTemp
+```
+
 I'll start with the foundation of the app, which is how it integrates itself as a plugin into the Nextcloud ecosystem.
 Nextcloud apps are generated using the Nextcloud App Generator which is available at https://apps.nextcloud.com/developer/apps/generate. The generated app is a skeleton that contains the basic structure of a Nextcloud app, including the necessary files and directories.
 The app structure is as follows:
@@ -17,7 +77,7 @@ templates/: Contains the templates
 tests/: Contains the tests
 ```
 
-In my case, where I use Nextcloud AIO, the genereted app archive must be extracted in the docker volume associated to the Nextcloud App container. For example, the volume should be located at `/var/lib/docker/volumes/nextcloud_aio_nextcloud_nextcloud-data/_data/custom_apps/`.
+In my case, where I use Nextcloud AIO, the generated app archive must be extracted in the docker volume associated to the Nextcloud App container. For example, the volume should be located at `/var/lib/docker/volumes/nextcloud_aio_nextcloud_nextcloud-data/_data/custom_apps/`.
 
 After pasting the app into the docker volume associated to the Nextcloud App container, the app should appear in the Nextcloud Apps page from where it should be enabled by a Nextcloud user with admin privileges. The app will then be automatically installed, the database migrations will be applied, and the necessary assets will be generated.
 
@@ -38,14 +98,14 @@ This file is the first file Nextcloud reads when loading any app, when it scans 
 ```
 `<id>` - must be the same as the app folder name (`dctistafftimekeepingapp`), and it should be unique across all Nextcloud apps.
 `<name>` - is the name of the app that will be displayed in the Nextcloud Apps page
-`<version>` - when a new version of the app is published, the version number must be incremented; I used this field in order to run database migrations in case I needed to changing the version to a higher one; this puts Nextcloud into a state where it requires a necessary update; the update is run by the following command:
+`<version>` - when a new version of the app is published, the version number must be incremented; I used this field in order to run database migrations in case I needed to change the version to a higher one; this puts Nextcloud into a state where it requires a necessary update; the update is run by the following command:
 ```bash
 luca@debian-eos:/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp$ sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:update dctistafftimekeepingapp
 [sudo] password for luca: 
 dctistafftimekeepingapp is up-to-date or no updates could be found
 ```
 *(in this case, there were no changes made to the database, so the app was up to date; however, the command would have run the database migrations if there were any)*
-*Other ways of activating a databse migration:
+*Other ways of activating a database migration:
 - Re-activation of the app:
 ```bash
 luca@debian-eos:/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp$ sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:disable dctistafftimekeepingapp
@@ -81,7 +141,7 @@ See the upgrade documentation: https://docs.nextcloud.com/server/33/go.php?to=ad
 ```
 - This specifies the minimum and maximum versions of Nextcloud that the app is compatible with
 - In case a user tries to install the app on a Nextcloud instance with a version outside this range, the app will not be installed or it will be disabled
-- The versions can be changed to fit the current Nextcloud version, but it is recommeded to updaate the running Nextcloud version to these versions for best compatibility
+- The versions can be changed to fit the current Nextcloud version, but it is recommended to update the running Nextcloud version to these versions for best compatibility
 
 ```xml
 <navigations>
@@ -181,7 +241,7 @@ Since the app uses a Nextcloud internal sidebar, `$this->eventDispatcher->dispat
 ## [templates/index.php](../templates/index.php)
 
 This is called by `return new TemplateResponse(Application::APP_ID, 'index');` from `PageController::index()` and loads the frontend Vue.js application. 
-It loads up the required scripts using `\OCP\Util::addScript(...)` and styles using `\OCP\Util::addStyle(...)` in order for the Nextcloud frontend to render the  built Vue app. `APP_ID . '-main'` is basically the name of the main JavaScript/Typescript file and the main CSS file after the build process (`js/dctistafftimekeepingapp-main.js`). The same happends for the compiled css in the `css/` directory.
+It loads up the required scripts using `\OCP\Util::addScript(...)` and styles using `\OCP\Util::addStyle(...)` in order for the Nextcloud frontend to render the built Vue app. `APP_ID . '-main'` is basically the name of the main JavaScript/TypeScript file and the main CSS file after the build process (`js/dctistafftimekeepingapp-main.js`). The same happens for the compiled css in the `css/` directory.
 ```php
 <div id="dctistafftimekeepingapp"></div>
 ```
@@ -228,17 +288,17 @@ graph TD
 
 All controllers use the `Controller` class as its parent class, which is a base class for all controllers in Nextcloud; this class provides common functionality to all controllers, such as the ability to dispatch events and the ability to get the current user session. In order to use these tools the required services must be injected into the constructor of the controller.
 
-Instead of rendering a page, `ActivityController` provides an APU for receiving data from the frontend (through HTTP requests) and writing and reading to the database, returning JSON responses.
+Instead of rendering a page, `ActivityController` provides an API for receiving data from the frontend (through HTTP requests) and writing and reading to the database, returning JSON responses.
 The ActivityController class uses the following tools:
-- `IUserSession $userSession` - User session object that contains information about the current user, the methods in the class need to know who the current user is getters from `$userSession` in order to obtain the user name or id
+- `IUserSession $userSession` - User session object that contains information about the current user, the methods in the class need to know who the current user is by using getters from `$userSession` in order to obtain the user name or id
 - `ActivityService $activityService` - Service that handles activity-related operations, providing CRUD operations regarding activities; the activity objects/entities are prepared and handled within this service
 All methods in this class return a `DataResponse` object; this is a Nextcloud built-in class for returning JSON data.
 
 ### `getActivities(): DataResponse`
 
-When the Vue.js frontend first loads up, it always calls this method to get the activites for the current user from the database and returning them to the frontend in JSON format.
+When the Vue.js frontend first loads up, it always calls this method to get the activities for the current user from the database and returning them to the frontend in JSON format.
 This method responds to a HTTP `GET` request via the route: `/activities`
-Based on the current Nextcloud session it validates the user using `$this->userSession->isLoggedIn()`. If the user is not logged in, it returns an errot JSON array. If the user is logged in, it calls the `getActivitiesForUser()` method of the `ActivityService` class to get the activities for the current user. The `getActivitiesForUser()` method of the `ActivityService` class returns a JSON array of activities for the current user. The JSON array is then returned to the frontend using Nextcloud's built-in method for returning JSON responses called `DataResponse`, where the JSON array is embedded within it. In case of error it returns a JSON array containing the error details.
+Based on the current Nextcloud session it validates the user using `$this->userSession->isLoggedIn()`. If the user is not logged in, it returns an error JSON array. If the user is logged in, it calls the `getActivitiesForUser()` method of the `ActivityService` class to get the activities for the current user. The `getActivitiesForUser()` method of the `ActivityService` class returns a JSON array of activities for the current user. The JSON array is then returned to the frontend using Nextcloud's built-in method for returning JSON responses called `DataResponse`, where the JSON array is embedded within it. In case of error it returns a JSON array containing the error details.
 
 The pattern `Validate User -> Try to perform action -> Return JSON response (or error)` is used throughout the `ActivityController` class.
 
@@ -254,7 +314,7 @@ PHP doesn't natively know how to read JSON from the request. Vue.js sends the ac
 $rawBody = file_get_contents('php://input');
 $body = json_decode($rawBody, true) ?? [];
 ```
-*`php://input` is a read-only stream that allows you to read raw data from thes `POST` request body, and `json_decode($rawBody, true)` decodes the JSON data into an array.*
+*`php://input` is a read-only stream that allows you to read raw data from the `POST` request body, and `json_decode($rawBody, true)` decodes the JSON data into an array.*
 *PHP provides a number of miscellaneous I/O streams that allow access to PHP's own input and output streams, the standard input, output and error file descriptors, in-memory* and disk-backed temporary file streams, and filters that can manipulate other file resources as they are read from and written to.*
 *`php://input` is a read-only stream that allows you to read raw data from the request body.*
 (https://www.php.net/manual/en/wrappers.php.php)
@@ -263,14 +323,14 @@ The `'edit_scope'` is used to determine if the activity is a singular one (curre
 If the activity is a new one, the incoming id from the request body is `null`. The id will be assigned by the database upon creation of the new activity. (`INSERT` in database table `activities`)
 If the activity is an existing one, the incoming id will be the id of the existing activity in the database. (`UPDATE` in database table `activities`)
 The method passes the extracted `$courseData` to the `saveActivity()` method of the `ActivityService` class to do the necessary `INSERT` or `UPDATE` and return the saved object. Once this operation has been successful, `$this->dbConnection->commit()` is called to mark the success of the transaction and permanently save all the changes to the database.
-The method returns a succsess JSON array with the id of the activity that was saved to the frontend. The id is being sent because Vue.js needs to know the id of the activity that was saved to update the frontend with the new id (if it was a new one).
+The method returns a success JSON array with the id of the activity that was saved to the frontend. The id is being sent because Vue.js needs to know the id of the activity that was saved to update the frontend with the new id (if it was a new one).
 If any exceptions have occurred during the process, the transaction is rolled back using `$this->dbConnection->rollBack()` in order to not leave any incomplete or corrupted data in the database and an error JSON array is returned to the frontend.
 
 ### `saveActivities(): DataResponse`
 
-This method works similarly to `saveActivity()` method, except it saves multiple buld activites using  `ActivityService`.
+This method works similarly to `saveActivity()` method, except it saves multiple bulk activities using  `ActivityService`.
 This method responds to a HTTP `POST` request via the route: `/activities/save-bulk`.
-It first validates the user, extraacts and decodes the JSON file from the `POST` request body (`php://input`). But this time, the request comes from the format in a list of avtivities form. So instead of expecting a single set of activity details, it expects a list of activities each with its own details: 
+It first validates the user, extracts and decodes the JSON file from the `POST` request body (`php://input`). But this time, the request comes from the format in a list of activities form. So instead of expecting a single set of activity details, it expects a list of activities each with its own details: 
 ```php
 $rawBody = file_get_contents('php://input');
 $body = json_decode($rawBody, true) ?? [];
@@ -297,7 +357,7 @@ It returns a simple JSON array with the result of the operation.
 
 ## [lib/DocumentController](../lib/Controller/DocumentController.php)
 
-This controller class is used mainly for Excel file read/write operations. It depends on `TimetableDataService` for timetable data parsing and extracting the activities and on `DocumentDataService` for generating the annex and monthly timesheet documents. It also uses `ActivityService` to get the activites saved in the database. `ITempManager` is an internal Nextcloud utility class for managing temporary files.
+This controller class is used mainly for Excel file read/write operations. It depends on `TimetableDataService` for timetable data parsing and extracting the activities and on `DocumentDataService` for generating the annex and monthly timesheet documents. It also uses `ActivityService` to get the activities saved in the database. `ITempManager` is an internal Nextcloud utility class for managing temporary files.
 
 The document generation methods `downloadAnnex()` and `downloadMonthlyTimesheet()` in this class use `DataDownloadResponse` to return the generated Excel file to the frontend. `DataDownloadResponse` is a Nextcloud class that is used to return a file to the frontend in order for the browser to download it. It takes three parameters: the file content (a string containing the file data), the file name (the name of the file to be downloaded) and the file type (the mime type of the file).
 
@@ -423,9 +483,9 @@ The steps the method follows are:
 ### `getWeeksForMonth(int $year, int $month): array`
 
 (https://www.php.net/manual/en/class.datetime.php)
-The `DateTime` PHP library is pretty useful for manipulating dates because it understands english keywords. The weeks in the timekeeping documents must be strict, meaing that the weeks must start on a monday and end on a sunday.
+The `DateTime` PHP library is pretty useful for manipulating dates because it understands english keywords. The weeks in the timekeeping documents must be strict, meaning that the weeks must start on a monday and end on a sunday.
 The method finds the first monday of the month and then creates weeks of 7 days until the end of the month is included in a week.
-It then returns the an array of weeks, where each week is an array of 7 `DateTime` objects representing the days of the week (from monday to sunday), along with an index and a key for each week.
+It then returns an array of weeks, where each week is an array of 7 `DateTime` objects representing the days of the week (from monday to sunday), along with an index and a key for each week.
 The week key is represented in the format `2026-6-1` (year-month-day of the week) so it can be matched with the `week_key` column in the `activities` table from the database.
 
 ### `buildSheet(...): void`
@@ -446,13 +506,13 @@ This method is called for every sheet representing a week in the annex.
     - I use the following formula to find the right row for each activity: `targetRow = baseRow + (currentHour - baseHour)`, where baseHour is 8 (because the timetable starts at 08:00) and baseRow is 9 (because row 9 is the first row of the timetable grid in the Excel template) so the formula becomes `$targetRow = 9 + ($currentHour - 8)`
     - Then I concatenate the current column letter corresponding to the day of the activity and the obtained `$targetRow` from the formula above, and set the obtained cell value to the abbreviation of the category of the activity
     - If the activity is not a leave, the hours of the activity are added to the daily totals of the respective day (right under the cells for hour 21:00)
-6. Adding more formatting, calculating the grand total of hours worked in the resepctive week (excluding non-workiing activities like leaves), building the legend (it's just hardcoded data found in every sheet, formatted and injected)
+6. Adding more formatting, calculating the grand total of hours worked in the respective week (excluding non-working activities like leaves), building the legend (it's just hardcoded data found in every sheet, formatted and injected)
 7. Adding the observations section, starting from row `$startRow = 25`; looping through the passed observations list as argument and injecting each observation into the sheet, row by row
 
 ###  `generateMonthlyTimesheetTemplate(...): string`
 
 This method generates the monthly timesheet which specifies how many worked hours does the user have per month, for each activity and for each week in one sheet. It also includes two different other sheets: one for calculating the current days of the month and one for keeping track of the non-working days of the year, like faculty leave periods and national holidays.
-`PhpSpreadsheet` was again used extensively to generate this spreadheet.
+`PhpSpreadsheet` was again used extensively to generate this spreadsheet.
 
 1. Instantiate spreadsheet and format layout of the main sheet (`'Pontaj'` - hours per week per activity), fill in the headers with title and month period
 2. Each column (ex. `'A'`, `'B'`, `'C'`, ..., `'W'`) in this sheet (beside `'Nr. Crt'`, `"Zile / săptămâni"`, `"Nume și prenume\n cadru didactic"`, `"Grad didactic"`) is mapped to an activity sub-category (ex. `ore Curs'`, ...)
@@ -487,11 +547,11 @@ More info here: https://en.wikipedia.org/wiki/Date_of_Easter#Gauss'_Easter_algor
 This helper method calculates the exact date of Catholic (Gregorian) Easter Sunday for a given year. It uses the Meeus/Jones/Butcher algorithm (often referred to as the Anonymous Gregorian algorithm). Unlike the algorithm used for Orthodox Easter, this calculation natively yields a date directly in the modern Gregorian calendar, meaning no additional offset or conversion is required at the end. The returned `DateTime` object serves the same purpose: dynamically establishing any Catholic-specific national holidays (if applicable).
 More info here: https://en.wikipedia.org/wiki/Date_of_Easter#Anonymous_Gregorian_algorithm
 
-### `buildHolidaysSheet(...): void
+### `buildHolidaysSheet(...): void`
 
 This helper method dynamically constructs the "Zile Libere" (Holidays) sheet in the monthly timesheet document. It serves a dual purpose: listing all the official public holidays for the generated year and displaying the user's requested leave periods along with the actual working days consumed.
 
-1. `$addHoliday` function is declared which is used to to add holidays in the `$holidays` array. Each element of this array contains `'name'` (which is the `formattedName` with date an name that will be displayed in the table in the sheet), `'bgColor'` (the backround color), `'textColor'`, `'timestamp'` (for sorting the holidays). So each holiday already comes with its formatting details. Overlapping holidays (like sometimes easter-related holidays) are also handled in this function.
+1. `$addHoliday` function is declared which is used to to add holidays in the `$holidays` array. Each element of this array contains `'name'` (which is the `formattedName` with date and name that will be displayed in the table in the sheet), `'bgColor'` (the background color), `'textColor'`, `'timestamp'` (for sorting the holidays). So each holiday already comes with its formatting details. Overlapping holidays (like sometimes easter-related holidays) are also handled in this function.
 2. The holidays are added into the `$holidays` array using the `#addHoliday` method from above (hardcoded except easter dates)
 3. Easter dates are once again calculated using the helper methods `getCatholicEasterDate()` and `getOrthodoxEasterDate()`
 4. Sort the `$holidays` array by `'timestamp'` values
@@ -508,9 +568,9 @@ This helper method dynamically constructs the "Luna" (Month) sheet in the monthl
 
 The method starts by writing the year, month and first day of the month at the top of the sheet. Styling and formatting is then applied to this section using the `PhpSpreadsheet` like in the examples above. 
 
-The Sunday-Monday (DL) table is then formtted and styled the same way, positioned in cells from `B6` to `G8`. The size of this table may vary based on how many weeks are in the current month. The method uses an efficient algorithm to extract all Sundays and Mondays of the month. It sets a cursor to the 1st of the month, advances it day-by-day until it hits the first Sunday (`format('N') === 7`), and then jumps forward in 7-day increments (`+7 days`) to collect the rest of the Sundays. The exact same process is repeated to collect all Mondays (`format('N') === 1`). A loop is then started to iterate through each column of the DL table. On each iteration it checks if the current corresponding week of the column has a Sunday or a Monday in the current month and writes the date in the corresponding cell in row 7 or 8. The dates are extracted and populated in the cells of the table from the previously calculated `$sundays` and `$mondays` array and then the cells are formatted/styled.
+The Sunday-Monday (DL) table is then formatted and styled the same way, positioned in cells from `B6` to `G8`. The size of this table may vary based on how many weeks are in the current month. The method uses an efficient algorithm to extract all Sundays and Mondays of the month. It sets a cursor to the 1st of the month, advances it day-by-day until it hits the first Sunday (`format('N') === 7`), and then jumps forward in 7-day increments (`+7 days`) to collect the rest of the Sundays. The exact same process is repeated to collect all Mondays (`format('N') === 1`). A loop is then started to iterate through each column of the DL table. On each iteration it checks if the current corresponding week of the column has a Sunday or a Monday in the current month and writes the date in the corresponding cell in row 7 or 8. The dates are extracted and populated in the cells of the table from the previously calculated `$sundays` and `$mondays` array and then the cells are formatted/styled.
 
-The last section of this sheet represents a summarized table which represents the day intervals for each week in the current month. A header is being added and then the rest of the section is filled in with the list of week intervals. The dates are being filtered so only dates that are part of tthe current month are kept. For example if the 1st of the month is on a Thursday, then the first week will start on that Thursday and end on that Sunday, and then the next week will start on the following Monday and end on the following Sunday. So, for example the week starting on the 30th of the previous month and ending on the 5th of the current month will only display the 1st, 2nd, 3rd, 4th and 5th of the current month. The rest of this code block involves only formatting/styling using `PhpSpreadsheet`.
+The last section of this sheet represents a summarized table which represents the day intervals for each week in the current month. A header is being added and then the rest of the section is filled in with the list of week intervals. The dates are being filtered so only dates that are part of the current month are kept. For example if the 1st of the month is on a Thursday, then the first week will start on that Thursday and end on that Sunday, and then the next week will start on the following Monday and end on the following Sunday. So, for example the week starting on the 30th of the previous month and ending on the 5th of the current month will only display the 1st, 2nd, 3rd, 4th and 5th of the current month. The rest of this code block involves only formatting/styling using `PhpSpreadsheet`.
 
 ### Diagram of annex generation and result:
 
@@ -593,3 +653,113 @@ graph TD
 ![Monthly Timesheet Timekeeping Example](./monthly_timesheet_timekeeping_example.png)
 ![Monthly Timesheet Month Example](./monthly_timesheet_month_example.png)
 ![Monthly Timesheet Holidays & Leaves Example](./monthly_timesheet_holidays_and_leaves_example.png)
+
+## [/lib/Data/TimetableDataService.php](../lib/Data/TimetableDataService.php)
+
+This is the class that extracts all the important data from the uploaded .xlsx file using the `extractTimetableData()` method which returns all the activities from the faculty time table in a structured format and involves the usage of the `PhpSpreadsheet` library but this time for parsing. (https://phpspreadsheet.readthedocs.io/en/latest/)
+
+This class is used by `DocumentDataService`.
+
+### `extractTimetableData(string $tempFilePath): array`
+
+The method first checks if the uploaded file from the frontend exists and has the correct format by checking its mime type. *.xlsx* files are simply *.zip* archives which contain different metadata (*.xml* files) about the files. The file is valid only if its mime type is `application/zip` or the official Microsoft mime type `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. 
+`sharedStrings.xml` contains all the text content in the *.xlsx* file, so for this app, this is where the most valuable data is such as lecture names, the name of the staff that holds the lecture and the time intervals.
+```bash
+.
+├── _rels
+├── [Content_Types].xml
+├── docProps
+│   ├── app.xml
+│   └── core.xml
+└── xl
+    ├── _rels
+    │   └── workbook.xml.rels
+    ├── sharedStrings.xml
+    ├── styles.xml
+    ├── theme
+    │   └── theme1.xml
+    ├── workbook.xml
+    └── worksheets
+        ├── sheet1.xml
+        ...
+        └── sheet15.xml
+
+7 directories, 23 files
+```
+(The content of an *.xlsx* file)
+
+The easiest way to parse a .xlsx file in PHP is by using `PhpSpreadsheet` library. Regular expressions are also used during the parsing and data extraction process because the timetable files made by the faculty’s staff do not explicitly use a strict standardised format. The file is loaded using the library. `$courses` will contain the successfully extracted and parsed courses while `$unparsed` will contain the unsuccessfully parsed courses, for debugging purposes.
+I have discovered that the faculty's timesheet includes hidden sheets which contain the timetables of the previous years (probably used as an example to write the current sheet). So, I have added a check to skip hidden sheets. The method starts looping through the spreadsheet, sheet by sheet. It first extracts info about the dimensions of each sheet (`$highestRow` and `$highestColumn`) and skips processing empty sheets. For every sheet, it iterates through its rows. For each row on column B of the sheet (this is where the time intervals normally are in the current faculty timetable format) it checks if it is a time interval using the regex: `/^\d{2}-\d{2}$/` (For ex. 12-13). If it is a time interval it stores it in $currentTime.
+```
+| Regex Component | Description |
+|-----------------|-------------|
+| `^` | Asserts the start of the string. |
+| `\d{2}` | Matches exactly two digits (0-9). |
+| `-` | Matches the literal hyphen character. |
+| `$` | Asserts the end of the string. |
+```
+*So the regex `/^\d{2}-\d{2}$/` matches strings that start with exactly two digits, followed by a hyphen, and end with exactly two digits.*
+A new day is considered when reaching the `’08-09’` time interval. `$currentDayIndex` is incremented each time a new day is reached during the parsing and the actual current day (`$currentDay`) is determined using the `$daysOfWeek` array by accessing the day at its specific index.
+Activities are extracted starting from column C (column index 3) of the sheet. Activities that are longer than one hour are spread down on multiple merged rows. For every new cell parsed the helper method `getMergeRange()` is used to tell if the cell is part of a merged block and also check the dimension of the merged block (for ex. `C5:C7`) (it returns the range of the merged cells; if the cells are not merged, it returns `null`). Now that a merged block is found, it is being split into two elements (boundaries): `$topLeftStr` (for ex. `C5`) and `$bottomRightStr` (for ex. `C7`). If the parsing has reached a cell address that is part of a merged block, but it is not the highest boundary of the block (`$topLeftStr`), it is not considered relevant and the loop skips to the next cell. If it wasn’t for this logic, for example, a course that is three hours (10-13) long would’ve been extracted three times as the same course, but at different time intervals (10-11, 11-12, 12-13) which is not correct. So if it's not first cell in the area, that means that it was extracted.
+```php
+$mergeRange = $this->getMergeRange($cellAddress, $mergedCells); // $cellAddress is the current cell address that the loop has reached
+if ($mergeRange) {
+    [$topLeftStr, $bottomRightStr] = explode(':', $mergeRange);
+    if($cellAddress !== $topLeftStr) {
+        continue;
+    }
+}
+```
+The PHP method `preg_match()` is used to match regular expressions to the extracted strings from the cells. The regex `/^(.*?)\s*\(\s*(c|s|l|p|curs[^)]*|seminar)\s*\)(.*)$/ui` expects timetable data that has the following format: `[Course Name] ( [Type] ) [Everything Else]`. The method splits the text into three variables: `$courseName`, `$activityType`, `$remainder`. Organisational labels (like "Seria 2 (D)") are being skipped.
+| Regex Component | Description |
+|-----------------|-------------|
+| `u` | Unicode mode |
+| `i` | case-insensitive |
+| `(.*?)` | any character (`.`), zero or more times (`*`), non-greedy (`?`) - this captures everything from the beginning up to the first parenthesis |
+| `\s*` | matches optional whitespace before the opening parenthesis, inside the parenthesis or before closing parenthesis |
+| `(c\|s\|l\|p\|curs[^)]*\|seminar)` | matches one of c, s, l, p, curs[^)]* (for ex. curs optional), seminar |
+| `\)` | matches closing parenthesis |
+| `(.*)` | captures everything after the parenthesised label |
+The remainder string contains data such as the room or the staff of the activity. Multiple possibilities for location data are being checked using the following regular expressions. `/(?:sala|room)\s+([^,]+)/ui` looks for the word "sala" or "room". If it finds, for example, "sala B515", it saves "B515" as the location and uses `str_replace()` to erase "sala B515" from the remainder. `'/^([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui'` looks for direct matches based on the locations legend provided in the timetable. `'/\s([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui'` looks for the location at the end of the string.
+The next data that is being extracted from the remainder is the staff name (`$staffName`). First, unnecessary trailing data is being split from the remainder string using the PHP method `preg_split()` with the regular expression `/ (sapt|week|luni|marti|miercuri|joi|vineri|monday|tuesday|wednesday|thursday|friday) /i`. After that, unnecessary whitespace or characters are being removed using PHP trimming methods and the staff name is extracted. 
+Based on the number of merged cells that represents an activity (using `calculateDurationInHours()`), the total duration of an activity (`$durationHours`) is being calculated by subtracting the starting row index from the ending row index. The total duration of the activity and the parts of the `$currentTime` string are used to calculate the `$endHour = $startHour + $durationHours;`.
+For additional checking of extracting duplicate activities, the method runs `md5()` hash on the entire extracted data to generate a unique `$key`. Using this key, the extracted data is added in the `$courses` array and unparsed data is added to `$unparsed` array. In the end, the extraction method returns an array with all the data extracted from the uploaded *.xlsx* timetable file.
+```php
+$courses[$key] = [
+    'activity' => $courseName,
+    'type' => $activityType,
+    'staff' => $staffName,
+    'location' => $location,
+    'day' => $currentDay,
+    'time' => $formattedTimeRange,
+    'duration_hours' => $durationHours,
+    'sheet_name' => $sheetName
+];
+```
+All unparsed content is added to the $unparsed array:
+```php
+$unparsed[] = "[Sheet: $sheetName, Day: $currentDay, Time: $currentTime] Unknown format: " . $text;
+```
+The frontend will receive the following data:
+```php
+[
+    'status' => 'OK',
+    'extracted_count' => count($courses),
+    'unparsed_count' => count($unparsed),
+    'courses' => array_values($courses),
+    'debug_unparsed' => array_values(array_unique($unparsed))
+];
+```
+
+### `getMergeRange(string $cellCoordinate, array $mergedCells): ?string`
+
+This is the helper method used to determine if a cell, identified by its coordinates, is part of a merged block. If it is, it returns the range of the merged cells (e.g., "C5:C7"). If the cell is not merged, it returns `null`.
+The method takes two arguments: `$cellCoordinate` (the coordinate of the cell to check) and `$mergedCells` (an array of all merged cells). It iterates through the `$mergedCells` array and checks if the current cell coordinate is within the range of any merged cell. If it finds a match, it returns the range of the merged cell. Otherwise, it returns `null`.
+
+### `calculateDurationInHours(string $mergeRange): int`
+
+This method calculates the number of hours an activity lasts by analyzing the cell range it spans across (e.g., "C5:C7"). It first converts the top-left and bottom-right cell coordinates (like "C5" and "C7") into row indices (5 and 7). Then, it subtracts the starting row index from the ending row index to get the total number of rows the activity covers (7 - 5 = 2 rows) and returns the duration of the activity in hours.
+```php
+return ($bottomRow - $topRow) + 1;
+```
+

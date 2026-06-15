@@ -8,12 +8,19 @@ use Exception;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
+/**
+ * This class is used to extract timetable data from .xlsx files and convert it into a structured format that can be used by the application.
+ * It uses the `PhpSpreadsheet` library to parse the .xlsx file and extract the relevant data.
+ * This class is used by `DocumentDataService` to extract timetable data from .xlsx files.
+ */
 class TimetableDataService {
 
     /**
      * Extracts timetable data from the uploaded Excel file. 
      * It verifies the file type, parses the content of the file, and extracts relevant information about courses, staff, location, day, time, and duration. 
      * The method returns an array containing the extracted courses and any unparsed entries for debugging purposes.
+     * @param string $tempFilePath
+     * @return array
      */
     public function extractTimetableData(string $tempFilePath): array {
 
@@ -33,14 +40,14 @@ class TimetableDataService {
         // extracting name of the courses and name of the staff
         $spreadsheet = IOFactory::load($tempFilePath); // load the Excel file using PhpSpreadsheet library
 
-        $courses = [];
-        $unparsed = [];
+        $courses = []; // successfully parsed courses
+        $unparsed = []; // unparsed parts of the document (for debugging purposes)
 
         $daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
         foreach($spreadsheet->getAllSheets() as $sheet) {
             if ($sheet->getSheetState() !== \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet::SHEETSTATE_VISIBLE) {
-                continue; // skip hidden sheets (e.g. from previous years)
+                continue; // skip hidden sheets (ex. from previous years)
             }
 
             $sheetName = $sheet->getTitle();
@@ -89,7 +96,7 @@ class TimetableDataService {
                     $cell = $sheet->getCell($cellAddress);
 
                     // verify if merged cell (activity that takes multiple hours)
-                    $mergeRange = $this->getMergeRange($cellAddress, $mergedCells);
+                    $mergeRange = $this->getMergeRange($cellAddress, $mergedCells); // returns the range of the merged cells
                     if ($mergeRange) {
                         [$topLeftStr, $bottomRightStr] = explode(':', $mergeRange);
                         // if it's not first cell in the area, that means that it was extracted
