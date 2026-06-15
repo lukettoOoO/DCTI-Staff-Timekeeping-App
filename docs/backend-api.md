@@ -512,9 +512,84 @@ The Sunday-Monday (DL) table is then formtted and styled the same way, positione
 
 The last section of this sheet represents a summarized table which represents the day intervals for each week in the current month. A header is being added and then the rest of the section is filled in with the list of week intervals. The dates are being filtered so only dates that are part of tthe current month are kept. For example if the 1st of the month is on a Thursday, then the first week will start on that Thursday and end on that Sunday, and then the next week will start on the following Monday and end on the following Sunday. So, for example the week starting on the 30th of the previous month and ending on the 5th of the current month will only display the 1st, 2nd, 3rd, 4th and 5th of the current month. The rest of this code block involves only formatting/styling using `PhpSpreadsheet`.
 
+### Diagram of annex generation and result:
 
+```mermaid
+graph TD
+    A[Start: generateAnnexTemplate] --> B{Month and year provided?}
+    B -- No --> C[Default to current date]
+    B -- Yes --> D[Call getWeeksForMonth]
+    C --> D
+    D --> E[Instantiate Spreadsheet]
+    
+    E --> F[Loop: For each Week]
+    
+    subgraph buildSheet_logic
+        G[Create/Select Sheet and set title]
+        H[Set structure, dimensions, and titles]
+        I[Draw table headers and Date columns]
+        J[Initialize grid with placeholders]
+        K[Filter activities for current week]
+        L[Process Activities]
+        M[Write Daily and Grand Totals]
+        N[Draw Legend]
+        O[Apply Colors and Borders]
+        P[Write Observations at the bottom]
+        
+        G --> H --> I --> J --> K --> L
+        L --> M --> N --> O --> P
+    end
+    
+    F --> G
+    
+    P --> U{More weeks?}
+    U -- Yes --> F
+    U -- No --> V[Set active sheet to 0]
+    V --> W[Save file using Xlsx writer]
+    W --> X[Return Temp File Path]
+```
 
+- **A sheet example of the resulted Annex:**
 
+![Annex Result Example](./annex_result_example.png)
 
+### Diagram of monthly timesheet generation and result:
 
+```mermaid
+graph TD
+    A[Start: generateMonthlyTimesheetTemplate] --> B[Init Spreadsheet and Main Sheet]
+    B --> C[Draw Document Headers]
+    C --> D[Render Complex Rotated Table Headers]
+    D --> E[Compute Easter and Combine Holidays]
+    E --> F[Init GrandTotals Array]
+    
+    F --> G[Loop: For Each Week]
+    
+    subgraph weekly_aggregation
+        G --> H{Are days in current month?}
+        H -- No --> G
+        H -- Yes --> I[Compute Expected Hours for week]
+        I --> J[Filter Activities for Week]
+        J --> K[Iterate Activities]
+        K --> L[Map type to Column Letter]
+        L --> M[Sum durations per category]
+        M --> N[Write Week Interval Row and Category Sums]
+        N --> O[Accumulate into GrandTotals]
+    end
+    
+    O --> P{More weeks?}
+    P -- Yes --> G
+    P -- No --> Q[Draw Grand Total Row]
+    
+    Q --> R[Apply Master Styling and Borders]
+    R --> S[Append Observations]
+    S --> T[Create Luna Sheet]
+    T --> U[Create Zile Libere Sheet]
+    U --> V[Save Xlsx and Return Path]
+```
 
+- **An example of the resulted Monthly Timesheet:**
+
+![Monthly Timesheet Timekeeping Example](./monthly_timesheet_timekeeping_example.png)
+![Monthly Timesheet Month Example](./monthly_timesheet_month_example.png)
+![Monthly Timesheet Holidays & Leaves Example](./monthly_timesheet_holidays_and_leaves_example.png)
