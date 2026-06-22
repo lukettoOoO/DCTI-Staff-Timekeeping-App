@@ -23,7 +23,10 @@ class Activity extends Entity {
     protected ?int $parentActivityId = null;
     protected ?string $weekKey = null;
 
-    public function __construct() { // force the data into the correct php types using addType, as Nextcloud's Entity class stores all data as strings by default
+    /**
+     * Forces the data into the correct PHP types using addType, as Nextcloud's Entity class stores all data as strings by default.
+     */
+    public function __construct() {
         $this->addType('userId', 'string');
         $this->addType('activityName', 'string');
         $this->addType('staff', 'string');
@@ -37,5 +40,5 @@ class Activity extends Entity {
         $this->addType('weekKey', 'string');
     }
 
-    // getters and setters are inherited from Entity and can be used directly, for ex. getUserId(), setUserId($userId), etc.
+    // getters and setters are inherited from Entity and can be used directly, for ex. getUserId(), setUserId($userId), etc. since this uses ORM
 }

@@ -690,14 +690,14 @@ The method first checks if the uploaded file from the frontend exists and has th
 
 The easiest way to parse a .xlsx file in PHP is by using `PhpSpreadsheet` library. Regular expressions are also used during the parsing and data extraction process because the timetable files made by the faculty’s staff do not explicitly use a strict standardised format. The file is loaded using the library. `$courses` will contain the successfully extracted and parsed courses while `$unparsed` will contain the unsuccessfully parsed courses, for debugging purposes.
 I have discovered that the faculty's timesheet includes hidden sheets which contain the timetables of the previous years (probably used as an example to write the current sheet). So, I have added a check to skip hidden sheets. The method starts looping through the spreadsheet, sheet by sheet. It first extracts info about the dimensions of each sheet (`$highestRow` and `$highestColumn`) and skips processing empty sheets. For every sheet, it iterates through its rows. For each row on column B of the sheet (this is where the time intervals normally are in the current faculty timetable format) it checks if it is a time interval using the regex: `/^\d{2}-\d{2}$/` (For ex. 12-13). If it is a time interval it stores it in $currentTime.
-```
+
 | Regex Component | Description |
 |-----------------|-------------|
 | `^` | Asserts the start of the string. |
 | `\d{2}` | Matches exactly two digits (0-9). |
 | `-` | Matches the literal hyphen character. |
 | `$` | Asserts the end of the string. |
-```
+
 *So the regex `/^\d{2}-\d{2}$/` matches strings that start with exactly two digits, followed by a hyphen, and end with exactly two digits.*
 A new day is considered when reaching the `’08-09’` time interval. `$currentDayIndex` is incremented each time a new day is reached during the parsing and the actual current day (`$currentDay`) is determined using the `$daysOfWeek` array by accessing the day at its specific index.
 Activities are extracted starting from column C (column index 3) of the sheet. Activities that are longer than one hour are spread down on multiple merged rows. For every new cell parsed the helper method `getMergeRange()` is used to tell if the cell is part of a merged block and also check the dimension of the merged block (for ex. `C5:C7`) (it returns the range of the merged cells; if the cells are not merged, it returns `null`). Now that a merged block is found, it is being split into two elements (boundaries): `$topLeftStr` (for ex. `C5`) and `$bottomRightStr` (for ex. `C7`). If the parsing has reached a cell address that is part of a merged block, but it is not the highest boundary of the block (`$topLeftStr`), it is not considered relevant and the loop skips to the next cell. If it wasn’t for this logic, for example, a course that is three hours (10-13) long would’ve been extracted three times as the same course, but at different time intervals (10-11, 11-12, 12-13) which is not correct. So if it's not first cell in the area, that means that it was extracted.
@@ -711,6 +711,7 @@ if ($mergeRange) {
 }
 ```
 The PHP method `preg_match()` is used to match regular expressions to the extracted strings from the cells. The regex `/^(.*?)\s*\(\s*(c|s|l|p|curs[^)]*|seminar)\s*\)(.*)$/ui` expects timetable data that has the following format: `[Course Name] ( [Type] ) [Everything Else]`. The method splits the text into three variables: `$courseName`, `$activityType`, `$remainder`. Organisational labels (like "Seria 2 (D)") are being skipped.
+
 | Regex Component | Description |
 |-----------------|-------------|
 | `u` | Unicode mode |
@@ -720,6 +721,7 @@ The PHP method `preg_match()` is used to match regular expressions to the extrac
 | `(c\|s\|l\|p\|curs[^)]*\|seminar)` | matches one of c, s, l, p, curs[^)]* (for ex. curs optional), seminar |
 | `\)` | matches closing parenthesis |
 | `(.*)` | captures everything after the parenthesised label |
+
 The remainder string contains data such as the room or the staff of the activity. Multiple possibilities for location data are being checked using the following regular expressions. `/(?:sala|room)\s+([^,]+)/ui` looks for the word "sala" or "room". If it finds, for example, "sala B515", it saves "B515" as the location and uses `str_replace()` to erase "sala B515" from the remainder. `'/^([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui'` looks for direct matches based on the locations legend provided in the timetable. `'/\s([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui'` looks for the location at the end of the string.
 The next data that is being extracted from the remainder is the staff name (`$staffName`). First, unnecessary trailing data is being split from the remainder string using the PHP method `preg_split()` with the regular expression `/ (sapt|week|luni|marti|miercuri|joi|vineri|monday|tuesday|wednesday|thursday|friday) /i`. After that, unnecessary whitespace or characters are being removed using PHP trimming methods and the staff name is extracted. 
 Based on the number of merged cells that represents an activity (using `calculateDurationInHours()`), the total duration of an activity (`$durationHours`) is being calculated by subtracting the starting row index from the ending row index. The total duration of the activity and the parts of the `$currentTime` string are used to calculate the `$endHour = $startHour + $durationHours;`.

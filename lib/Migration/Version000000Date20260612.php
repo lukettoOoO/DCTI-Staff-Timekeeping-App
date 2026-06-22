@@ -13,6 +13,14 @@ use OCP\Migration\SimpleMigrationStep;
  * This migration drops the deprecated columns from the database.
  */
 class Version000000Date20260612 extends SimpleMigrationStep {
+    /**
+     * Drops the deprecated columns `is_recurrent`, `weeks`, and `specific_month_year`.
+     *
+     * @param IOutput $output
+     * @param Closure $schemaClosure The closure to retrieve the database schema
+     * @param array $options
+     * @return ISchemaWrapper
+     */
     public function changeSchema(IOutput $output, Closure $schemaClosure, array $options)
     {
         /** @var ISchemaWrapper $schema */
