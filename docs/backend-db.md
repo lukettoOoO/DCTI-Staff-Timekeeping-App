@@ -67,7 +67,7 @@ classDiagram
 ```
 
 ### - Migrations (`lib/Migration/`)
-Nextcloud's built-in migration system is used to create and version the database schema. The app stores all timekeeping records in a single table named `dctistaff_activities`.
+The built-in migration system of Nextcloud is used to create and version the database schema. The app stores all timekeeping records in a single table named `dctistaff_activities`.
 See Nextcloud docs regarding migrations: https://docs.nextcloud.com/server/stable/developer_manual/basics/storage/migrations.html
 
 #### [lib/Migration/Version000000Date20260612.php](../lib/Migration/Version000000Date20260612.php), [lib/Migration/Version000000Date20260511.php](../lib/Migration/Version000000Date20260511.php), [lib/Migration/Version000000Date20260419.php](../lib/Migration/Version000000Date20260419.php)
@@ -96,9 +96,9 @@ erDiagram
 
 The table also utilizes the following indexes to ensure high performance when querying the data:
 - **Primary Key**: `id`
-- **Index**: `dctistaff_act_uid_index` on `(user_id)` to speed up fetching a specific user's activities.
+- **Index**: `dctistaff_act_uid_index` on `(user_id)` to speed up fetching the activities of a specific user.
 - **Index**: `dctistaff_act_uid_week_index` on `(user_id, week_key)` to optimize retrieving activities for a given user within a specific week.
-This is the initial database migration (`Version000000Date20260419.php`) that creates the table from scratch. It first retrieves the current state of the database schema using `$schemaClosure()` (a callback function from the `Closure` PHP library) and if there is no already created table, it uses the `$schema->createTable()` and `$table->addColumn()` built-in methods provided by Nextcloud's database abstraction layer to define the table columns, data types, and constraints (like `autoincrement` and `notnull`).
+This is the initial database migration (`Version000000Date20260419.php`) that creates the table from scratch. It first retrieves the current state of the database schema using `$schemaClosure()` (a callback function from the `Closure` PHP library) and if there is no already created table, it uses the `$schema->createTable()` and `$table->addColumn()` built-in methods provided by the database abstraction layer of Nextcloud to define the table columns, data types, and constraints (like `autoincrement` and `notnull`).
 Writing a migration file is pretty straight-forward. Using the `SimpleMigrationStep` library, Nextcloud will automatically translate it into the correct SQL commands for whatever database the server runs (MySQL, PostgreSQL, etc.).
 Multiple Nextcloud APIs are used for building the migrations. `OCP\DB\ISchemaWrapper` is an interface that defines the structure of the database and provides methods like `createTable()`, `getTable()`, etc., for interacting with the database. The `OCP\Migration\IOutput` API ensures internal Nextcloud communication with the terminal providing info and status updates regarding the database (Nextcloud does this internally) and `OCP\Migration\SimpleMigrationStep` is a base class that provides a simple way to create migrations handled internally by Nextcloud (connection, etc.).
 
@@ -108,9 +108,9 @@ The third migration (`Version000000Date20260612.php`) is the most recent one, an
 
 ### - Entity (`lib/Db/Activity.php`)
 #### [lib/Db/Activity.php](../lib/Db/Activity.php)
-The `Activity` class represents a single row in the `dctistaff_activities` table. It extends Nextcloud's base `Entity` class, which automatically maps database columns (like `user_id`) to class properties (like `userId`) using getters and setters.
+The `Activity` class represents a single row in the `dctistaff_activities` table. It extends the base `Entity` class of Nextcloud, which automatically maps database columns (like `user_id`) to class properties (like `userId`) using getters and setters.
 
-Nextcloud uses an **Object-Relational Mapping (ORM)** system. Every row in the table is represented by an Entity which is being inherited by the Activity class, so each Activity corresponds to a row in the table. Getter and Setter methods like `$activity->getActivityName()` or `$activity->setActivityName(‘ABC’)` , for example, are inherited from the Entity class so there is no need to write code for these methods. In the migration code, the columns are named using `snake_case` naming convention, but in the entity code, the columns are named using `camelCase` convention to respect Nextcloud’s documentation. 
+Nextcloud uses an **Object-Relational Mapping (ORM)** system. Every row in the table is represented by an Entity which is being inherited by the Activity class, so each Activity corresponds to a row in the table. Getter and Setter methods like `$activity->getActivityName()` or `$activity->setActivityName("ABC")`, for example, are inherited from the Entity class so there is no need to write code for these methods. In the migration code, the columns are named using `snake_case` naming convention, but in the entity code, the columns are named using `camelCase` convention to respect Nextcloud documentation. 
 As Nextcloud strictly stores the elements of the database as strings, the `addType()` method inherited from `Entity` class, helps convert the data into the correct types. This ensures type safety (as we can’t do numerical operations on strings, for example, and we convert durationHours to float)
 
 ### - Mapper (`lib/Db/ActivityMapper.php`)
@@ -139,7 +139,7 @@ First, an instance of the `QueryBuilder` is retrieved from the database connecti
 This acts as an intermediary class between the Controller and the Mapper. It uses the `ActivityMapper` to interact with the database and returns the data in the desired format for the frontend.
 The `ActivityService` acts as the middleman between the Controller and the Mapper. It contains the core business logic, such as:
 - **Validation**: Checking for overlapping activities using `assertNoTimeOverlap()`.
-- **Caching**: Storing a user's activities in memory (`$activityCache`) during a request lifecycle to minimize redundant database queries.
+- **Caching**: Storing the activities of a user in memory (`$activityCache`) during a request lifecycle to minimize redundant database queries.
 - **Formatting**: Preparing the data array before sending it back to the frontend.
 
 ##### getCachedActivities(string $userId): array
@@ -158,7 +158,7 @@ In the case of `$editScope === 'current'`, that means that only the **current** 
 This is a simple helper function used to inject the activity data from the frontend into the `Activity` entity object. `$preserveWeekKey` is used to determine whether the activity should stay in its original week or be moved to a new week. If `true`, the `week_key` of the activity is not updated. This is used when editing an entire recurring activity series (`edit_scope = 'all'`) ensuring that every instance keeps its respective week while only details like time or location are changed. If `false`, the `week_key` is updated with the new value from the frontend. This used when creating a new activity or when moving a single existing activity to a completely different week. 
 
 ##### getOverlappingActivities(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = [], bool $strictWeekCheck = false): array
-This is a private helper method that handles the logic for detecting time slot collisions. It iterates through the user's cached activities, filters out excluded IDs, checks if the day matches, and calculates intersections using the `timeToMinutes` helper. The `$strictWeekCheck` parameter allows callers to choose between strict week matching (for single activity validation) or flexible week matching (for recurring series validation). It returns an array of any `Activity` entities that overlap with the requested time.
+This is a private helper method that handles the logic for detecting time slot collisions. It iterates through the cached activities of the user, filters out excluded IDs, checks if the day matches, and calculates intersections using the `timeToMinutes` helper. The `$strictWeekCheck` parameter allows callers to choose between strict week matching (for single activity validation) or flexible week matching (for recurring series validation). It returns an array of any `Activity` entities that overlap with the requested time.
 
 ##### assertNoTimeOverlap(string $userId, array $courseData, array $excludedIds = []): void
 This method ensures that the requested activity does not overlap with any other saved activities for the same user. It calls the `getOverlappingActivities` helper with `$strictWeekCheck` set to `true` (strictly checking for overlaps within the exact same `week_key`). If the helper returns any overlapping activities, this method throws an `InvalidArgumentException`. The `$excludedIds` parameter is used when updating an existing activity, passing its own ID so it ignores its previous time slot during the check.
@@ -193,7 +193,7 @@ This method deletes every single activity belonging to a specific user. It uses 
 This method finds a specific activity for a user by checking the `$activityCache` first to avoid unnecessary database calls. If the cache is already populated, it iterates through it to find the matching ID. If the cache is empty, it falls back to querying the database directly using `findByIdAndUser` from the `ActivityMapper`.
 
 ##### findMatchingActivitiesForUser(string $userId, Activity $referenceActivity): array
-This method finds all instances of a recurring activity series. First, it looks for the most accurate match: any cached activity that shares the same `parent_activity_id` as the reference activity. If the reference activity doesn't have a `parent_activity_id`, it falls back to a manual check, comparing every editable field (`activity_name`, `start_time`, `end_time`, etc.) to find matching instances.
+This method finds all instances of a recurring activity series. First, it looks for the most accurate match: any cached activity that shares the same `parent_activity_id` as the reference activity. If the reference activity does not have a `parent_activity_id`, it falls back to a manual check, comparing every editable field (`activity_name`, `start_time`, `end_time`, etc.) to find matching instances.
 
 ### - Controller (`lib/Controller/ActivityController.php`)
 #### [lib/Controller/ActivityController.php](../lib/Controller/ActivityController.php)

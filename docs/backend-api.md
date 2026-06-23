@@ -495,10 +495,10 @@ This method is called for every sheet representing a week in the annex.
 1. The static layout and headers are constructed using the library
 2. Fill in the days of week headers
 3. Initialize all the time slots with `'-'`
-4. Mapping each monthly timesheet activity sub-category to an annex category (ex. `'Curs' => 'A I (C)'`, `'Documentare pentru cercetare' => 'B'`), initializing daily totals and non-working activities which should not count in the timekeeping
+4. Mapping each monthly timesheet activity sub-category to an annex category (ex. `"Curs" => "A I (C)"`, `"Documentare pentru cercetare" => "B"`), initializing daily totals and non-working activities which should not count in the timekeeping
 5. Injecting the activities in the cells:
     - Filtering the activities for the current week from the total activities array by matching their week key to the current week key for the sheet (week keys are represented in the format `2026-6-1`; activities are stored in the database with their corresponding `week_key` so they are extracted this way by the `ActivityService` class)
-    - For each activity, it determines the exact calendar date (the DateTime object) based on the day's name index, which allows it to check for holidays and overlapping months before injecting the data.
+    - For each activity, it determines the exact calendar date (the DateTime object) based on the name index of the day, which allows it to check for holidays and overlapping months before injecting the data.
     - For each activity, it injects the data in the appropriate cell (ex. if the activity type is "Curs" and is on a monday, it will be injected in column `D`, each column from `D` to `J` corresponds to a weekday)
     - The time slots for each activity are calculated based on the `start_time` and `end_time` of the activity (the times are split into one hour intervals)
     - If an activity takes three hours, for example, it must take over three cells (down the rows from `start_time`) in the annex table
@@ -506,7 +506,7 @@ This method is called for every sheet representing a week in the annex.
     - I use the following formula to find the right row for each activity: `targetRow = baseRow + (currentHour - baseHour)`, where baseHour is 8 (because the timetable starts at 08:00) and baseRow is 9 (because row 9 is the first row of the timetable grid in the Excel template) so the formula becomes `$targetRow = 9 + ($currentHour - 8)`
     - Then I concatenate the current column letter corresponding to the day of the activity and the obtained `$targetRow` from the formula above, and set the obtained cell value to the abbreviation of the category of the activity
     - If the activity is not a leave, the hours of the activity are added to the daily totals of the respective day (right under the cells for hour 21:00)
-6. Adding more formatting, calculating the grand total of hours worked in the respective week (excluding non-working activities like leaves), building the legend (it's just hardcoded data found in every sheet, formatted and injected)
+6. Adding more formatting, calculating the grand total of hours worked in the respective week (excluding non-working activities like leaves), building the legend (it is just hardcoded data found in every sheet, formatted and injected)
 7. Adding the observations section, starting from row `$startRow = 25`; looping through the passed observations list as argument and injecting each observation into the sheet, row by row
 
 ###  `generateMonthlyTimesheetTemplate(...): string`
@@ -514,8 +514,8 @@ This method is called for every sheet representing a week in the annex.
 This method generates the monthly timesheet which specifies how many worked hours does the user have per month, for each activity and for each week in one sheet. It also includes two different other sheets: one for calculating the current days of the month and one for keeping track of the non-working days of the year, like faculty leave periods and national holidays.
 `PhpSpreadsheet` was again used extensively to generate this spreadsheet.
 
-1. Instantiate spreadsheet and format layout of the main sheet (`'Pontaj'` - hours per week per activity), fill in the headers with title and month period
-2. Each column (ex. `'A'`, `'B'`, `'C'`, ..., `'W'`) in this sheet (beside `'Nr. Crt'`, `"Zile / săptămâni"`, `"Nume și prenume\n cadru didactic"`, `"Grad didactic"`) is mapped to an activity sub-category (ex. `ore Curs'`, ...)
+1. Instantiate spreadsheet and format layout of the main sheet (`Pontaj` - hours per week per activity), fill in the headers with title and month period
+2. Each column (ex. `A`, `B`, `C`, ..., `W`) in this sheet (beside `Nr. Crt`, `"Zile / săptămâni"`, `"Nume și prenume\n cadru didactic"`, `"Grad didactic"`) is mapped to an activity sub-category (ex. `ore Curs`, ...)
 3. Each table column header is being formatted and styled
 4. Under the headers set the first day of the month and last day of the month
 5. Index each table column header in the sheet under the period row

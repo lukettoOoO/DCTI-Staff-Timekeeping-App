@@ -1,3 +1,7 @@
+/**
+ * This file contains the constants used in the app.
+ */
+
 // full names of the months in english
 export const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',

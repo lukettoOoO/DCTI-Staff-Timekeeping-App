@@ -66,9 +66,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { formatHour } from '../../utils/courseUtils'
+import { formatHour } from '../../utils/activityUtils'
 import { getActivityTypeLabel, activityColors } from '../../constants/activities'
-import type { Course } from '../../utils/courseUtils'
+import type { Course } from '../../utils/activityUtils'
 
 const props = defineProps<{
     calendarDays: Array<any>

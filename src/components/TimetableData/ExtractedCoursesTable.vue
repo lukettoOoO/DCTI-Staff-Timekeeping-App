@@ -146,8 +146,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { activityTypeGroups, availableHours, daysOfWeek } from '../../constants/activities'
-import { calculateDuration, isMyCourse, normalizeText } from '../../utils/courseUtils'
-import type { Course } from '../../utils/courseUtils'
+import { calculateDuration, isMyCourse, normalizeText } from '../../utils/activityUtils'
+import type { Course } from '../../utils/activityUtils'
 
 const props = defineProps<{
     coursesList: Course[],

@@ -79,7 +79,7 @@ graph TD
 
 This file contains the API request functions that handle the communication between the frontend and the backend (controllers). All functions use the `@nextcloud/axios` library to make HTTP requests to the Nextcloud server. `@nextcloud/axios` is a customized wrapper around axios which adds extra functionality for Nextcloud applications. It automatically handles the CSRF token validation which would otherwise be required for POST/PUT/DELETE requests, so the developer does not have to bother themselves with security matters. *Axios* is used to automatically make HTTP requests to the backend controllers and also to handle and process JSON responses.
 The `generateUrl` function from `@nextcloud/router` is used to generate the correct URL for the Nextcloud API. It receives a relative URL and automatically adds the base URL of the Nextcloud instance, including the app ID. For example, `generateUrl('/activities')` would return `'/index.php/apps/my-app/activities'`.
-Each function in this file makes a HTTP request and uses `async` which basically permits code in the function to run asyncronously, meaning that the lines which contain the `await` keyword won't stop the entire frontend code execution and will be frozen, until they receive a response. *An async function declaration creates an AsyncFunction object. Each time when an async function is called, it returns a new Promise which will be resolved with the value returned by the async function, or rejected with an exception uncaught within the async function. Async functions can contain zero or more await expressions. Await expressions make promise-returning functions behave as though they're synchronous by suspending execution until the returned promise is fulfilled or rejected. The resolved value of the promise is treated as the return value of the await expression. Use of async and await enables the use of ordinary try / catch blocks around asynchronous code* (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function). Each function header also contains the `export` keyword, which means that the function can be imported and used in other files.
+Each function in this file makes a HTTP request and uses `async` which basically permits code in the function to run asyncronously, meaning that the lines which contain the `await` keyword won't stop the entire frontend code execution and will be frozen, until they receive a response. *An async function declaration creates an AsyncFunction object. Each time when an async function is called, it returns a new Promise which will be resolved with the value returned by the async function, or rejected with an exception uncaught within the async function. Async functions can contain zero or more await expressions. Await expressions make promise-returning functions behave as though they are synchronous by suspending execution until the returned promise is fulfilled or rejected. The resolved value of the promise is treated as the return value of the await expression. Use of async and await enables the use of ordinary try / catch blocks around asynchronous code* (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function). Each function header also contains the `export` keyword, which means that the function can be imported and used in other files.
 ```
 GET — Retrieves data without side effects.
 POST — Submits data to create a new resource.
@@ -117,7 +117,7 @@ This function is used to handle the calendar state for the app, keeping the cale
 `weekOptions` is a computed property that returns an array of week objects for the current month (a month in a year can have 4, 5, 6 weeks, depending on the month and year - this is adapted to the timekeeping document week/month logic).
 `safeSelectedWeekIndex` makes sure that the current week index is always within the range of the week options.
 `selectedWeek` is a computed property that returns the week object for the current week index (if there is a week object available, otherwise it returns null)
-`calendarDays` is a computed property that dynamically generates an array of the 7 days for the currently selected week. For each day, it calculates the exact date, formats it, and determines if it belongs to the currently viewed month (isCurrentMonth) and if it's a weekend or public holiday (isHoliday). Finally, it flags the day as isValid (meaning hours can be logged) strictly if it is both in the current month and not a holiday. To compute this property, several utility functions from [src/utils/dateUtils.ts](../src/utils/dateUtils.ts) are used. A week object has the following structure:
+`calendarDays` is a computed property that dynamically generates an array of the 7 days for the currently selected week. For each day, it calculates the exact date, formats it, and determines if it belongs to the currently viewed month (isCurrentMonth) and if it is a weekend or public holiday (isHoliday). Finally, it flags the day as isValid (meaning hours can be logged) strictly if it is both in the current month and not a holiday. To compute this property, several utility functions from [src/utils/dateUtils.ts](../src/utils/dateUtils.ts) are used. A week object has the following structure:
 ```typescript
 {
     key: dayName,
@@ -138,7 +138,7 @@ The final return block exposes the reactive state variables, computed properties
 
 ### [src/constants/activities.ts](../src/constants/activities.ts)
 This file stores all the fixed values that are used in the frontend code throughout the application.
-`monthNames` `monthShortNames` `daysOfWeek` are arrays that store the names of the months and days of the week. They are used for rendering the table header of the calendar and labels in the UI. `timeSlots` is used to define until which hour the calendar grid is being rendered (how many rows it has) and `availableHours` is used to define the time intervals that activities can take place in. Each activity sub-category in the calendar has a specific color and border color which is defined in the `activityColors` object. For example, `'Curs'` has a background color of `'#0082c922'` and a border color of `'#0082c9'`. Because each category in the annex has a sub-category in the monthly timekeeping sheet, `activityTypeGroups` maps each sub-category to its parent category.
+`monthNames` `monthShortNames` `daysOfWeek` are arrays that store the names of the months and days of the week. They are used for rendering the table header of the calendar and labels in the UI. `timeSlots` is used to define until which hour the calendar grid is being rendered (how many rows it has) and `availableHours` is used to define the time intervals that activities can take place in. Each activity sub-category in the calendar has a specific color and border color which is defined in the `activityColors` object. For example, `Curs` has a background color of `#0082c922` and a border color of `#0082c9`. Because each category in the annex has a sub-category in the monthly timekeeping sheet, `activityTypeGroups` maps each sub-category to its parent category.
 Example:
 ```typescript
 const activityTypeGroups = [
@@ -149,7 +149,7 @@ const activityTypeGroups = [
     ... // and so on
 ];
 ```
-Because some activities have a longer name, `activityTypeLabels` maps each activity to a shorter name. Example: `'Documentare oportunități de finanțare proiecte': 'Documentare oportunități finanțare',`. This is done by using a `Record<string, string>` which is an object that maps keys of type `string` to values of type `string`. The `getActivityTypeLabel(type: string)` returns the shorter activity type name if it exists.
+Because some activities have a longer name, `activityTypeLabels` maps each activity to a shorter name. Example: `"Documentare oportunități de finanțare proiecte": "Documentare oportunități finanțare"`. This is done by using a `Record<string, string>` which is an object that maps keys of type `string` to values of type `string`. The `getActivityTypeLabel(type: string)` returns the shorter activity type name if it exists.
 
 ### [src/utils/dateUtils.ts](../src/utils/dateUtils.ts)
 This includes all the utility functions of the app related to date calculations for the calendar and other functionalities. It contains multiple helper functions that handle date calculations. Most of these functions use methods from `Date`.
@@ -170,7 +170,7 @@ To have a universal identification for each week in a month, which is used by `u
 Using `isHoliday(date: Date)`, the frontend can check if a date is a holiday or not. This function creates an array of hardcoded known holiday dates that occur every year, in conformity with the legislation in Romania and it first checks if the given date is part of this array. It then uses the `checkEasterHolidays` function to calculate if the given date is part of the Easter holidays. This function also uses the offsets `[-2, 0, 1, 49, 50]` to identify the holiday dates related to the Easter holiday (`-2` for Good Friday, `0` for Easter Sunday, `1` for Easter Monday, `49` for Pentecost Sunday, `50` for Pentecost Monday). It adds these offsets to the Easter date given as parameter and checks if the given date of its parent function (`isHoliday`) matches any of the computed Easter-related holiday dates (it also uses timestamps for more accuracy). The function returns `true` if the date is a holiday, and `false` otherwise. 
 The `isValidTargetDay(year: number, month: number, weekIndex: number, dayName: string)` function is used by the calendar to mark days that are not valid for timekeeping in the current month. A day is valid for timekeeping only if it is part of the current month and is not a holiday. It obtains the weeks in the current month using the `getWeeksForMonth()` function and cheks if the week given as parameter is part of the current month. It also checks if the day name given as parametet is valid for timekeeping by looking up its index in `daysOfWeek` and addint that number to the Monday (`week.start`) of the current week. Finally, it validates that this newly computed date strictly belongs to the currently selected month and is not a public holiday. It returns `true` if the day is valid, `false` otherwise.
 
-### [src/utils/courseUtils.ts](../src/utils/courseUtils.ts)
+### [src/utils/activityUtils.ts](../src/utils/activityUtils.ts)
 This file contains all the helper functions that involve activity data manipulation. It also includes the `Course` interface that defines the structure of an activity in terms of the frontend:
 ```ts
 interface Course {
@@ -183,24 +183,116 @@ interface Course {
     start_time: string // start time of activity
     end_time: string // end time of activity
     duration_hours: number // duration of activity
-    week_key?: string // key to group activities by week (e.g. "YYYY-M-W) - this is the same week key that has been discussed above
+    week_key?: string // key to group activities by week (e.g. "YYYY-M-W") - this is the same week key that has been discussed above
     parent_activity_id?: number // id of parent activity
 }
 ```
-Two activities are the same if they have the same`parent activity id`. For example, if an activity is part of a recurring series (they all have the same `parent_activity_id`), then if one activity of the recurring series is edited and "All weeks" is selected, then all the activities under the same series will suffer the change. But if "Current week only" is selected and the activity is edited, then only that specific activity will be edited and it will be completely decoupled from the recurring series, having assigned a new `parent_activity_id`.
+Two activities are the same if they have the same `parent_activity_id`. For example, if an activity is part of a recurring series (they all have the same `parent_activity_id`), then if one activity of the recurring series is edited and "All weeks" is selected, then all the activities under the same series will suffer the change. But if "Current week only" is selected and the activity is edited, then only that specific activity will be edited and it will be completely decoupled from the recurring series, by having its `parent_activity_id` set to `null` (making it a standalone activity).
 The `calculateDuration(start?: string, end?: string)` is used to calculate the `duration_hourse` of an activity based on its start and end times expected as parameters in the format `HH:MM`. It validates the data end then it extracts the hours from `start` and `end` parametere (ex. `start.split(':')[0] ?? '0', 10`). Then it calculates the difference between them and it guarantees that returns at least the value `1` in case of failure.
 `formatHour(timeString?: string)` is used to get the hour part of a string (`HH`), expecting a string in `HH:MM` format: `timeString.split(':')[0]`.
 Because many activity/staff names use diacritical marks, `normalizeText(text: string)` is used to remove them and convert the text to lowercase. It decomposes the special unicode characters in the string using `normalize("NFD")` and replaces the extra parts from them (ex. the comma from ș) with an empty string using `replace(/[\u0300-\u036f]/g, "")` (regular expression) and converts the string `toLowerCase()`.
-`isMyCourse(staffName: string, fullName: string)` is one of the most important frontend functions of the app because the app is projected to handle only each staff's personal activities extracted from the timetable. Discrepancies between the name that exists in the timetable and the name associated with the Nextcloud account may appear. So, the app starts by formatting the `staffName` to lowercase and eliminating whitespaces: `cleanStaff`. Then it proceeds with eliminating the academic titles from the `cleanStaff` with string parsing and functions. A staff member may have multiple titles and that is also handled here. Then both `cleanStaff` and `fullName` are normalized into `normStaff` and `normUser`, respectively. Then these names are formatted and split by spaces in separate words (`staffParts` and `userParts`). After that, the last name is extracted from `staffParts` and the initial of the first name is also extracted from `staffParts` and checks if the last name matches with any element of `userParts` and also if the initial of the first name matches with any element of `userParts`. If both match, it returns true, otherwise false. There is also a fallback mechanism here for checking if the user name is part of the staff name (in case the staff name is just a single word like "Luca").
+`isMyCourse(staffName: string, fullName: string)` is one of the most important frontend functions of the app because the app is projected to handle only the personal activities of each staff member extracted from the timetable. Discrepancies between the name that exists in the timetable and the name associated with the Nextcloud account may appear. So, the app starts by formatting the `staffName` to lowercase and eliminating whitespaces: `cleanStaff`. Then it proceeds with eliminating the academic titles from the `cleanStaff` with string parsing and functions. A staff member may have multiple titles and that is also handled here. Then both `cleanStaff` and `fullName` are normalized into `normStaff` and `normUser`, respectively. Then these names are formatted and split by spaces in separate words (`staffParts` and `userParts`). After that, the last name is extracted from `staffParts` and the initial of the first name is also extracted from `staffParts` and checks if the last name matches with any element of `userParts` and also if the initial of the first name matches with any element of `userParts`. If both match, it returns true, otherwise false. There is also a fallback mechanism here for checking if the user name is part of the staff name (in case the staff name is just a single word like "Luca").
 
 ### [src/main.ts](../src/main.ts)
-This is the entry point of the frontend Vue.js application. It is used to initialize the Vue app and mount it to the DOM. It is th first executed code by the frontend when the page is loaded. It uses the `createApp` Vue function to initialize a new instance of the Vue application, and the `mount` function to attach the app to a DOM element with the id `'#dctistafftimekeepingapp'` (this id is defined in `templates/index.php`).
+This is the entry point of the frontend Vue.js application. It is used to initialize the Vue app and mount it to the DOM. It is the first executed code by the frontend when the page is loaded. It uses the `createApp` Vue function to initialize a new instance of the Vue application, and the `mount` function to attach the app to a DOM element with the ID `#dctistafftimekeepingapp` (this ID is defined in `templates/index.php`).
 
+## [App.vue](../src/App.vue)
+This is the main component of the frontend Vue.js application. It is the root component of the application and contains the main layout and navigation structure. It acts as a container and a navigation router between 3 main panels and the sidebar.
+Each Vue file has the following structure:
+```html
+<script setup lang="ts">
+// This is where the logic part of the component is defined
+...
+</script>
 
+<template>
+  <!-- This is where the template/HTML structure of the component is defined -->
+  ...
+</template>
 
+<style scoped>
+/* This is where the CSS styles for the component are defined */
+...
+</style>
+```
 
+The frontend Vue application uses Nextcloud Vue components for UI. These components are imported in the **`<script>`** section from the `@nextcloud/vue` package and are used to create a consistent UI across the application. These Nextcloud components are used for full Nextcloud integration and for the components of the app to respect the Nextcloud design and UI guidelines. The Nextcloud components are used for the application layout, sidebar, tables, buttons, dropdowns, etc..
+```javascript
+import NcAppContent from '@nextcloud/vue/components/NcAppContent' // nextcloud Vue layout component for the main app content area wrapper
+import NcContent from '@nextcloud/vue/components/NcContent' // nextcloud Vue main container layout for sidebar and content
+import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation' // nextcloud Vue layout component for left-side navigation sidebar
+import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem' // nextcloud Vue component for sidebar navigation items
 
+import TimetableData from './TimetableData.vue' // view component for uploading and parsing the Excel timetable
+import TimetableView from './TimetableView.vue' // view component displaying the main calendar grid and logged activities
+import DocumentDownload from './DocumentDownload.vue' // view component for exporting and downloading generated Excel documents
+```
+The app uses reactive (`ref()`) variables to handle what's shown on the screen:
+- `activeTab` holds the current value for the active tab from the sidebar: `'data'` (default), `'view'` or `'download'`; 
+- `isSidebarHidden` holds the current value for the visibility of the sidebar: `true` (hidden) or `false` (shown);
+- `selectedMonth` holds the current value for the selected month for Excel document generation: `0` (January) to `11` (December) - it has a default value of `new Date().getMonth()` (current month);
+- `selectedYear` holds the current value for the selected year for Excel document generation: `2024` (default) - it has a default value of `new Date().getFullYear()` (current year);
+- `extractedCourses` holds the array of extracted activities from the uploaded Excel timetable
+- `loggedInUser` holds the username of the currently logged-in Nextcloud user
+*`localStorage` is a property that allows JavaScript/TypeScript sites and apps to save key-value pairs in a web browser with no expiration date. This means the data stored persists even after the user closes the browser or restarts the computer.* (https://blog.logrocket.com/localstorage-javascript-complete-guide/) It basically acts as a simple database stored directly in the browser. I use `localStorage` multiple times in this app for a better UX (for example, to retain the last used month and year for the calendar). `localStorage` works in a simple manner with the functions `localStorage.getItem(key)`, `localStorage.setItem(key, value)` in order to interact with the stored data.
+Example (storing the current active tab so if the user refreshes the page, for example, it stores the state of the `activeTab`):
+```javascript
+watch(activeTab, (newTab) => {
+    localStorage.setItem('dcti_active_tab', newTab)
+})
+```
+Because data is stored in localStorage as strings, `readStoredNumber(key, fallback)` uses `Number.parseInt()` to convert the stored string back to a number and also provides a fallback value if the stored string is not a valid number. 
+`onMounted()` registers a callback to be called after the component has been mounted (https://vuejs.org/api/composition-api-lifecycle). That means that when the app is initialized and mounted to the DOM, a callback function is executed (the one associated with `onMounted()`). In my case, the `onMounted()` callback function first gets the `savedTab` from `localStorage` and assigns it to `activeTab` so the previously opened tab is selected. It also reads the values for the last selected month and year to assign them to the `selectedMonth` and `selectedYear` reactive variables, respectively, using the `readStoredNumber` helper function. Nextcloud automatically injects a JavaScript object called `OC` into the browser which contains various utilities and data about the current user's Nextcloud session (https://docs.nextcloud.com/server/latest/developer_manual/digging_deeper/javascript-apis.html) (it says in their documentation that it is not safe to use `OC` but they have not changed the `getCurrentUser` function in over 10 years and many community apps use it, so they assure backwards compatibility). `window` represents the root object of the browser and has various properties and methods that can be used to interact with the browser. The `OC` object is a property of the `window` object. So, using `window.OC.getCurrentUser()`, the username of the currently logged in user is extracted and assigned to the reactive variable `loggedInUser`. This is the end of the `onMounted()` callback function.
+Multiple functions that handle sidebar visibility are used: `hideSidebar()`, `openSidebar()`, `toggleSidebar()`. I have done this to enhance the main page visibility so the user can close the sidebar if they want for more space. Each of these functions use the `isSidebarHidden` reactive variable and the Nextcloud sidebar (down in the `template` section) reacts based of these variables using the `v-show="!isSidebarHidden"` directive. When the variable becomes `true`, Vue automatically hides the sidebar element from the page. Because the Nextcloud implicit styles force the main content page (`.app-content`) to have a fixed left margin to always leave space for the sidebar, even closing the sidebar would leave empty space there. To solve this, the functions add and remove the `dcti-hide-sidebar` CSS class which encapsulates the `.app-content` down in the `style` section. `toggleSidebar()` function toggles the sidebar by checking the value of the `isSidebarHidden` reactive variable. If the sidebar is hidden, it opens it by calling `openSidebar()`. If the sidebar is not hidden, it hides it by calling `hideSidebar()`.
+`resetCalendarToToday()` gets the current date details and sets the calendar values to the current date. It assigns the date values to `selectedYear` and `selectedMonth`.
+Below, there are multiple handler functions that are used by the custom events emitted by child components. In Vue, the child components communicate with the parent component using events. A parent component can listen for events emitted by a child component by using the `v-on` directive or the `@` shorthand (https://vuejs.org/guide/components/events). For example, `handleGoToView` below listens for the custom event `go-to-view` emitted by the `TimetableData` child component. When this event is emitted by `TimetableData`, the `handleGoToView` function is called in `App`. The function `handleGoToView(dataPayload)` responds to the event of successful data parsing and activity extraction in `TimetableData` and the user clicks on the "Next" button and also responds to the the user hitting the "Back" button in `DocumentDownload`. It sets the received extracted activities (`dataPayload`) to the reactive variable `extractedCourses`, resets the calendar to today's date using `resetCalendarToToday()`, assigns the `view` value to `activeTab` and opens the sidebar using `openSidebar()` (because the timetable upload process automatically closes it so the table from `TimetableData` has more space on the screen). `handleGoToDownload(dataPayload)` is called when the user presses the "Next" button from the calendar view and sets the `selectedMonth` and `selectedYear` values to the ones in the `dataPayload` (this payload is set in the `navigateToDownload()` function in `TimetablueView.vue`); it also sets the `activeTab` to `'download'` and makes sure the sidebar is open using `openSidebar()`. 
+Example of event flow for pressing the "Next: Generate Documents" button in `TimetableView`:
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User (Browser)
+    participant CH as CalendarHeader.vue (Child of TimetableView)
+    participant TV as TimetableView.vue (Child of App)
+    participant App as App.vue (Parent / Root)
+    participant DD as DocumentDownload.vue (Child of App)
 
+    User->>CH: Click on "Next: Generate Documents" button
+    Note over CH: Triggers local @click handler
+    CH-->>TV: Emits custom event: @goToDownload (simple signal)
+    Note over TV: Triggers navigateToDownload() function
+    Note over TV: Reads current state: currentMonth.value and currentYear.value
+    TV-->>App: Emits custom event: @goToDownload with payload: { month, year }
+    Note over App: Triggers handleGoToDownload(dataPayload)
+    Note over App: Updates selectedMonth.value & selectedYear.value
+    Note over App: Sets activeTab.value = 'download'
+    Note over App: Opens the sidebar (openSidebar)
+    App->>DD: Renders the download view<br/>passing the new props (:month, :year)
+    DD-->>User: Displays download forms pre-filled with the selected month/year
+```
+The `handleGoToUpload()` function is called when the "Back" button is pressed in the the calendar view. It sets the `activeTab` to `'data'` and makes sure the sidebar is open using `openSidebar()`.
 
-
-
+The **`<template>`** section in this file is where the HTML structure of the component is defined. It uses official Nextcloud Vue components from the `@nextcloud/vue` library to create a consistent UI across the application. It acts as a visual router by dynamically displaying the `NcAppNavigation` component (for the sidebar) and the `NcAppContent` component (for the main content area) which can display one of the three main pages:
+1.  **`TimetableData`** - Upload timetable data
+2.  **`TimetableView`** - Calendar view
+3.  **`DocumentDownload`** - Download documents
+Every Nextcloud Vue app has a base structure represented by `NcContent`. It is the parent container of the whole app and the `app-name` attribute tells Nextcloud the id of the app to associate global styles with it. Internally, it is separated into two big components: `NcAppNavigation` and `NcAppContent`:
+1.  **`NcAppNavigation`** - The sidebar navigation component, which is used to navigate between the different sections of the app.
+    - The visibility of the sidebar is reactively controlled by the `isSidebarHidden` variable.
+    - Three `NcAppNavigationItem` components are used to display the three sections of the app:
+        - `TimetableData` (`id=nav-upload`): active when `activeTab.value === 'data'`; on click, it changes `activeTab` to `'data'`; it contains a native Nextcloud icon `"icon-upload"`
+        - `TimetableView` (`id=nav-calendar`): active when `activeTab.value === 'calendar'`; on click, it calls `handleGoToView()`; it contains a native Nextcloud icon `"icon-calendar-dark"`
+        - `DocumentDownload` (`id=nav-download`): active when `activeTab.value === 'download'`; on click, it changes `activeTab` to `'download'`; it contains a native Nextcloud icon `"icon-download"`
+    - The sidebar options are highlighted when `:active="activeTab === 'data'"`, `:active="activeTab === 'calendar'"` or `:active="activeTab === 'download'"` is true.
+    - *Props (short for "properties") are custom attributes used to pass data from a parent component down to a child component. This system creates a one-way data flow, meaning the child component can read the data but cannot modify it directly. By using props, you can create reusable child components that change their look or behavior based on the information the parent sends them.*(https://vuejs.org/guide/components/props)(https://www.w3schools.com/vue/vue_v-bind.php)
+    - So basically, in Vue, props are used for parent -> child communication and events are used for child -> parent communication.
+2.  **`NcAppContent`** - The main content area component, which is used to display the content of the current section.
+    - The hamburger button in the top-left corner of the sidebar (which is part of the `NcAppNavigation` component) is used to toggle the visibility of the sidebar. It only appears when the sidebar is hidden (`v-if="isSidebarHidden"`) and when the user clicks it, it calls `toggleSidebar()` which brings the sidebar back on the screen.
+    - Depending on the value of `activeTab`, Vue renders one of the three child components: `TimetableData`, `TimetableView` or `DocumentDownload`. If one component is not rendered, it is not in the DOM. This is handled by Vue and assures better performance.
+        - `<TimetableData>`: is displayed when `activeTab.value === 'data'`; listens to `@goToView` and calls `handleGoToView()` when the user presses the "Next" button from this component (the event is emitted); it also listens to `@fileUploaded` and calls `hideSidebar()` on it: when the Excel file has been uploaded, I wanted to hide the sidebar so the table of extracted activities from the timetable is more visible.
+        - `<TimetableView>`: is displayed when `activeTab.value === 'view'`; it uses props to send the extracted activities and the logged-in user display name to the calendar view (`:courses="extractedCourses" :user="loggedInUser"`); it clears the `extractedCourses` array when the courses are successfully imported into the database for memory efficiency (`@coursesImported`); it handles the `@goToDownload` and `@goToUpload` events by calling the corresponding functions (`handleGoToDownload()` and `handleGoToUpload()`, respectively).
+        - `<DocumentDownload>`: is displayed when `activeTab.value === 'download'`; it uses props to send the logged-in user display name, the selected month, and the selected year (`:user="loggedInUser" :month="selectedMonth" :year="selectedYear"`); it listens to `@goToView` to trigger navigation back to the calendar view.
+The `App.vue` component defines custom global CSS styles that in the **`<style>`** override default Nextcloud styling to allow toggle behavior for the sidebar and define the presentation of the toggle button (because for some buggy reason the Nextcloud button wouldn't show up when I closed the sidebar programatically):
+- Sidebar Visibility Overrides:
+   - `body.dcti-hide-sidebar .app-navigation`: Hides the sidebar navigation panel and reduces its width to `0` when the `dcti-hide-sidebar` class is active on the `body` element.
+   - `body.dcti-hide-sidebar .app-content`: Adjusts the left margin of the main content area to `0` and increases its width to `100%` with a smooth transition, utilizing the full screen area.
+- Toggle Button (`.custom-toggle-btn`): Styled as an absolutely-positioned floating button in the top-left corner (`top: 16px; left: 16px`). Uses Nextcloud CSS variables (such as `var(--color-primary)`) for branding colors and contains a hover state with a smooth background color transition to `var(--color-primary-dark)`.

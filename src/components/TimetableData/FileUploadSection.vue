@@ -28,7 +28,7 @@
 import { ref } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { calculateDuration } from '../../utils/courseUtils'
+import { calculateDuration } from '../../utils/activityUtils'
 
 const emit = defineEmits(['uploadComplete', 'showInfo'])
 

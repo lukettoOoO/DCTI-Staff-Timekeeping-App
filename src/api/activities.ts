@@ -6,7 +6,7 @@
 
 import axios from '@nextcloud/axios' // axios is an HTTP client that makes HTTP requests to the server; it is used to send HTTP requests to the Nextcloud API
 import { generateUrl } from '@nextcloud/router' // generateUrl is a function that generates the correct URL for the Nextcloud API; it is used to generate the correct URL for the Nextcloud API
-import type { Course } from '../utils/courseUtils' // Course is an interface that represents a course; it is used to define the structure of a course object
+import type { Course } from '../utils/activityUtils' // Course is an interface that represents a course; it is used to define the structure of a course object
 
 
 /**

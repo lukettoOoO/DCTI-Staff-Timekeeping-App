@@ -1,3 +1,7 @@
+/**
+ * This file contains the useCalendarState composable, which is used to handle the calendar state for the app.
+ */
+
 import { ref, computed, watch } from 'vue'
 import { getWeeksForMonth, formatShortDate, formatLongDate, addDays, isHoliday } from '../utils/dateUtils'
 import { daysOfWeek, monthNames } from '../constants/activities'

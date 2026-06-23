@@ -3,14 +3,14 @@ import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { monthNames, timeSlots, activityColors, getActivityTypeLabel } from '../constants/activities'
-import { formatHour, isMyCourse } from '../utils/courseUtils'
+import { formatHour, isMyCourse } from '../utils/activityUtils'
 import { addDays, startOfWeek, formatShortDate, formatLongDate, getWeeksForMonth, getWeekKey, isHoliday, isValidTargetDay } from '../utils/dateUtils'
 import { useCalendarState } from '../composables/useCalendarState'
 import CalendarHeader from '../components/TimetableView/CalendarHeader.vue'
 import CalendarGrid from '../components/TimetableView/CalendarGrid.vue'
 import ActivityModal from '../components/TimetableView/ActivityModal.vue'
 import EditScopeModal from '../components/TimetableView/EditScopeModal.vue'
-import type { Course } from '../utils/courseUtils'
+import type { Course } from '../utils/activityUtils'
 
 const emit = defineEmits([
     'coursesImported',

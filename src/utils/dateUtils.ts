@@ -1,3 +1,7 @@
+/**
+ * This file contains the date utility functions used in the app.
+ */
+
 import { monthShortNames, monthNames, daysOfWeek } from '../constants/activities'
 
 /**
