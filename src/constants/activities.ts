@@ -1,27 +1,33 @@
+// full names of the months in english
 export const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
 ]
 
+// shortened names of the months
 export const monthShortNames = [
     'jan.', 'feb.', 'mar.', 'apr.', 'may', 'jun.',
     'jul.', 'aug.', 'sep.', 'oct.', 'nov.', 'dec.'
 ]
 
+// names of the days of the week
 export const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+// 1-hour time slots to render the rows of the calendar grid
 export const timeSlots = [
-    '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
-    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
+    '08:00', '09:00', '10:00', '11:00', '12:00', '13:00',
+    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
     '20:00', '21:00'
 ]
 
+// available hours used for dropdown selections
 export const availableHours = [
-    '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
-    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
+    '08:00', '09:00', '10:00', '11:00', '12:00', '13:00',
+    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
     '20:00', '21:00', '22:00'
 ]
 
+// activity types mapped to their ui colors
 export const activityColors: Record<string, { bg: string, border: string }> = {
     'Curs': { bg: '#0082c922', border: '#0082c9' },
     'Seminar': { bg: '#46ba6122', border: '#46ba61' },
@@ -52,6 +58,7 @@ export const activityColors: Record<string, { bg: string, border: string }> = {
     'Absențe nemotivate': { bg: '#b71c1c22', border: '#b71c1c' }
 }
 
+// activity types grouped into categories for dropdowns
 export const activityTypeGroups = [
     {
         label: 'Categoria A I',
@@ -79,6 +86,7 @@ export const activityTypeGroups = [
     }
 ]
 
+// dictionary mapping full activity names to shortened labels
 export const activityTypeLabels: Record<string, string> = {
     'Curs': 'Curs',
     'Seminar': 'Seminar',
@@ -109,6 +117,7 @@ export const activityTypeLabels: Record<string, string> = {
     'Absențe nemotivate': 'Absențe nemotivate',
 }
 
+// retrieve the shortened label for a given activity type
 export function getActivityTypeLabel(type: string): string {
     return activityTypeLabels[type] ?? type
 }

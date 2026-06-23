@@ -3,8 +3,8 @@ import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { monthNames, timeSlots, activityColors, getActivityTypeLabel } from '../constants/activities'
-import { sameEditedActivity, formatHour, isMyCourse } from '../utils/courseUtils'
-import { addDays, startOfWeek, formatShortDate, formatLongDate, getWeeksForMonth, getWeekKey, isHoliday, isValidTargetDay, weekKeysOverlap } from '../utils/dateUtils'
+import { formatHour, isMyCourse } from '../utils/courseUtils'
+import { addDays, startOfWeek, formatShortDate, formatLongDate, getWeeksForMonth, getWeekKey, isHoliday, isValidTargetDay } from '../utils/dateUtils'
 import { useCalendarState } from '../composables/useCalendarState'
 import CalendarHeader from '../components/TimetableView/CalendarHeader.vue'
 import CalendarGrid from '../components/TimetableView/CalendarGrid.vue'
@@ -144,6 +144,7 @@ async function fetchCoursesFromDB() {
         const response = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
         if(response.data && response.data.activities) {
             localCourses.value = response.data.activities
+            console.log(response.data.activities)
         }
     } catch(error: any) {
         const msg = error.response?.data?.error || error.message || 'Unknown error'

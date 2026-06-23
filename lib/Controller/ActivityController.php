@@ -66,7 +66,8 @@ class ActivityController extends Controller {
             // return the activities in a JSON response to the frontend
 			return new DataResponse(['activities' => $activities]);
         // in case of an error, return the error message with the status code 500 (internal server error)
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
+            file_put_contents(__DIR__ . '/../debug_activity.log', $e->getMessage() . "\n" . $e->getTraceAsString());
 			return new DataResponse(['error' => $e->getMessage()], 500);
 		}
 	}
@@ -219,7 +220,7 @@ class ActivityController extends Controller {
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => $e->getMessage()], 422); // 422 - Unprocessable Entity
         } catch (\Exception $e) {
-            return new DataResponse(['error' => $e->getMessage()], 500); // 500 - Internal Server Error
+            file_put_contents("/tmp/debug_activity.log", $e->getMessage() . "\n" . $e->getTraceAsString()); return new DataResponse(['error' => $e->getMessage()], 500); // 500 - Internal Server Error
         }
     }
 
