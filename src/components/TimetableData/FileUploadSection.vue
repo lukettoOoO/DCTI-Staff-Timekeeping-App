@@ -1,45 +1,48 @@
-<template>
-    <div :class="$style.formContainer">
-        <br></br>
-        <h2 style="margin: 0 0 12px 0;">Upload a timetable .xlsx file</h2>
-        
-        <div style="margin-bottom: 12px;">
-            <button type="button" class="button" @click="$emit('showInfo')" title="Timetable Format Info" style="padding: 4px 10px; font-weight: bold; font-size: 14px;">
-                See ideal timetable format
-            </button>
-        </div>
-        <p>Please select an Excel file to extract the timetable data.</p>
-        
-        <form method="post" enctype="multipart/form-data" @submit.prevent="submitForm" :class="$style.form">
-            <div :class="$style.inputGroup">
-                <label for="file"><strong>File:</strong></label>
-                <input id="file" name="file" type="file" accept=".xlsx" ref="fileInput" />
-            </div>
-            <button type="submit" class="button primary">Upload</button>
-        </form>
-        
-        <div v-if="uploadStatus" :class="$style.status">
-            <p>{{ uploadStatus }}</p>
-        </div>
-    </div>
-</template>
-
+<!--
+    This is the main upload form for the timetable.
+    It is a sub-component of `TimetableData.vue`, and as its name suggests, 
+    it is responsible for handling the upload of the Excel timetable file, 
+    sending it to the backend, processing the response and normalizing the data 
+    before passing it down to the rest of the app.
+-->
 <script setup lang="ts">
 import { ref } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { calculateDuration } from '../../utils/activityUtils'
 
-const emit = defineEmits(['uploadComplete', 'showInfo'])
+const emit = defineEmits(['uploadComplete', 'showInfo']) // function that emits events to parent components
 
-const fileInput = ref<HTMLInputElement | null>(null)
-const uploadStatus = ref('')
+const fileInput = ref<HTMLInputElement | null>(null) // reactive ref that holds the HTML input element that handles file uploads
+const uploadStatus = ref('') // reactive ref that holds the upload status which renders the text shown in the UI like "Uploading...", "File uploaded successfully!" or error messages
 
+/**
+ * Type guard function that checks if the given error object has a response with error data.
+ * This function is used to safely access the error message from the response.
+ * @param error - The error object to check.
+ * @returns True if the error object has a response with error data, false otherwise.
+ * 
+ * Example:
+ * ```typescript
+ * if (hasResponseData(error)) {
+ *     console.error(error.response.data.error)
+ * }
+ * ```
+ */
 function hasResponseData(error: any): error is { response: { data: { error: string } } } {
     return error && error.response && error.response.data && error.response.data.error
 }
 
+/**
+ * This function handles the submission of the file.
+ * If the file input is empty, it sets the upload status to "Please select a file first.".
+ * Otherwise, it creates a new FormData object, appends the file to it, and sends it to the backend using axios.
+ * It updates the upload status based on the response from the backend.
+ * If the upload is successful, it normalizes the data and emits the uploadComplete event.
+ * If the upload fails, it sets the upload status to the error message from the backend.
+ */
 async function submitForm() {
+    // check if a file has been uploaded into the HTML form
     if (!fileInput.value?.files || fileInput.value.files.length === 0) {
         uploadStatus.value = "Please select a file first."
         return
@@ -49,6 +52,7 @@ async function submitForm() {
     const formData = new FormData()
     formData.append('file', file!)
 
+    // send the POST request to the backend
     try {
         uploadStatus.value = "Uploading... (this may take a few moments)"
         const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
@@ -57,10 +61,12 @@ async function submitForm() {
             }
         })
 
+        // receive the response
         const rawData = response.data?.data || response.data || {}
         const extractedData = rawData.courses || []
         const user = response.data.user || ''
 
+        // parse and normalize the response to be in a standard format
         const mappedCourses = extractedData.map((course: any) => {
             let start = '08:00'
             let end = '10:00'
@@ -99,14 +105,17 @@ async function submitForm() {
             }
         })
 
+        // update the status and emit the event to the parent TimetableData component which updates the extracted courses variable and handles the event
         uploadStatus.value = "File uploaded successfully!"
         emit('uploadComplete', { courses: mappedCourses, user })
 
     } catch (error: unknown) {
         if (hasResponseData(error)) {
+            // set the upload status to the error message from the backend
             uploadStatus.value = error.response.data.error
             console.error("Server Error Message:", error.response.data.error)
         } else {
+            // set the upload status to a generic error message
             uploadStatus.value = "Error occurred while uploading (check if file uses the correct format)."
             console.error("Upload Error:", error)
         }
@@ -114,11 +123,44 @@ async function submitForm() {
 }
 </script>
 
+<template>
+    <!-- main container for the upload form -->
+    <div :class="$style.formContainer">
+        <br></br>
+        <h2 style="margin: 0 0 12px 0;">Upload a timetable .xlsx file</h2>
+        
+        <!-- button to trigger the infomodal containing format details -->
+        <div style="margin-bottom: 12px;">
+            <button type="button" class="button" @click="$emit('showInfo')" title="Timetable Format Info" style="padding: 4px 10px; font-weight: bold; font-size: 14px;">
+                See ideal timetable format
+            </button>
+        </div>
+        <p>Please select an Excel file to extract the timetable data.</p>
+        
+        <!-- upload form that submits the file to the backend and prevents browser reload -->
+        <form method="post" enctype="multipart/form-data" @submit.prevent="submitForm" :class="$style.form">
+            <div :class="$style.inputGroup">
+                <label for="file"><strong>File:</strong></label>
+                <!-- file input limited to .xlsx files -->
+                <input id="file" name="file" type="file" accept=".xlsx" ref="fileInput" />
+            </div>
+            <button type="submit" class="button primary">Upload</button>
+        </form>
+        
+        <!-- status indicator panel visible only when uploadstatus has a value -->
+        <div v-if="uploadStatus" :class="$style.status">
+            <p>{{ uploadStatus }}</p>
+        </div>
+    </div>
+</template>
+
 <style module>
+/* container spacing from subsequent elements */
 .formContainer {
     margin-bottom: 24px;
 }
 
+/* vertical layout structure for form components */
 .form {
     display: flex;
     flex-direction: column;
@@ -126,12 +168,14 @@ async function submitForm() {
     max-width: 400px;
 }
 
+/* container for label and input alignment */
 .inputGroup {
     display: flex;
     flex-direction: column;
     gap: 8px;
 }
 
+/* style overrides for file input using nextcloud theme variables for theme compatibility */
 .inputGroup input {
     padding: 8px;
     border: 1px solid var(--color-border, #ccc);
@@ -140,6 +184,7 @@ async function submitForm() {
     color: var(--color-main-text, #333);
 }
 
+/* distinct status message panel styling */
 .status {
     margin-top: 16px;
     padding: 12px;

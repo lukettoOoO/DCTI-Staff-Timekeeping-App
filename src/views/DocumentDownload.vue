@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router';
 import DocumentSettings from '../components/DocumentDownload/DocumentSettings.vue'
 import LeavePeriods from '../components/DocumentDownload/LeavePeriods.vue'
@@ -83,15 +83,6 @@ const yearOptions = computed(() => {
 const observations = ref<string[]>([])
 // New Leave Intervals definition
 const leavePeriods = ref([{ start: '', end: '' }])
-
-function addLeavePeriod() {
-    leavePeriods.value.push({ start: '', end: '' })
-}
-
-function removeLeavePeriod(index: number) {
-    leavePeriods.value.splice(index, 1)
-}
-
 
 // function to handle annex download, sending the observations as query parameters if they exist
 // it generates a URL like: /apps/dctistafftimekeepingapp/download/annex?observations=["obs1","obs2"]
