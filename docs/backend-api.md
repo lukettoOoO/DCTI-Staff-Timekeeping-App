@@ -201,6 +201,21 @@ public function boot(IBootContext $context): void {
 *Any code that should run once for every Nextcloud process goes into the `boot` method of an app’s `Application` class.*
 (https://docs.nextcloud.com/server/latest/developer_manual/app_development/bootstrap.html)
 
+*Routes can be visualized using the following Nextcloud AIO command:*]
+```bash
+# this returns all routes for the app, filtered by the app name
+luca@debian-eos:/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp$ sudo docker exec --user www-data nextcloud-aio-nextcloud php occ route:list | grep dctistafftimekeepingapp
+| dctistafftimekeepingapp.activity.deleteactivity                               | DELETE                 | /apps/dctistafftimekeepingapp/activities/delete                                                                         |
+| dctistafftimekeepingapp.activity.deleteallactivities                          | DELETE                 | /apps/dctistafftimekeepingapp/activities/delete-all                                                                     |
+| dctistafftimekeepingapp.activity.getactivities                                | GET                    | /apps/dctistafftimekeepingapp/activities                                                                                |
+| dctistafftimekeepingapp.activity.saveactivities                               | POST                   | /apps/dctistafftimekeepingapp/activities/save-bulk                                                                      |
+| dctistafftimekeepingapp.activity.saveactivity                                 | POST                   | /apps/dctistafftimekeepingapp/activities/save                                                                           |
+| dctistafftimekeepingapp.document.downloadannex                                | GET                    | /apps/dctistafftimekeepingapp/download/annex                                                                            |
+| dctistafftimekeepingapp.document.downloadmonthlytimesheet                     | GET                    | /apps/dctistafftimekeepingapp/download/monthly-timesheet                                                                |
+| dctistafftimekeepingapp.document.uploadexcel                                  | POST                   | /apps/dctistafftimekeepingapp/upload-excel                                                                              |
+| dctistafftimekeepingapp.page.index                                            | GET                    | /apps/dctistafftimekeepingapp/     
+```
+
 ## [lib/Controller/PageController.php](../lib/Controller/PageController.php)
 
 This is the controller class that handles the main page of the app; the request to the main page of the app is forwarded by the route defined by the annotation `#[FrontpageRoute(verb: 'GET', url: '/')]`
