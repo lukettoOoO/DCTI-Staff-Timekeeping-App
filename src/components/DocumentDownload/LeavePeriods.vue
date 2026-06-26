@@ -1,47 +1,34 @@
-<template>
-    <div :class="$style.settingsSection">
-        <h3 style="margin-top: 0;">Leave Periods</h3>
-
-        <div :class="$style.settingsFlex">
-        </div>
-
-        <div v-for="(leave, index) in internalLeavePeriods" :key="index" :class="$style.leaveItem">
-            <input type="date" v-model="leave.start" :class="$style.periodInput" />
-            <span style="color: white; margin: 0 8px;">to</span>
-            <input type="date" v-model="leave.end" :class="$style.periodInput" />
-            <button class="button error" @click="removeLeavePeriod(index)" style="margin-left: 12px;" title="Delete row">✖</button>
-        </div>
-        
-        <button class="button" @click="addLeavePeriod" style="margin-top: 8px;">
-            &plus; Add Leave Period
-        </button>
-    </div>
-</template>
+<!--
+This is the LeavePeriods component. It handles the selection of leave periods.
+-->
 
 <script setup lang="ts">
 import { computed } from 'vue'
 
+// props received from the parent view component
 const props = defineProps<{
-    leavePeriods: Array<{start: string, end: string}>
+    leavePeriods: Array<{start: string, end: string}> // list of leave periods
 }>()
 
+// emits for two-way bindings (v-model)
 const emit = defineEmits([
     'update:leavePeriods'
 ])
 
-
-
+// two-way computed property for the leave periods array
 const internalLeavePeriods = computed({
     get: () => props.leavePeriods,
     set: (val) => emit('update:leavePeriods', val)
 })
 
+// adds a new empty leave period to the array
 function addLeavePeriod() {
     const updated = [...internalLeavePeriods.value]
     updated.push({ start: '', end: '' })
     internalLeavePeriods.value = updated
 }
 
+// removes a leave period at a given index from the array
 function removeLeavePeriod(index: number) {
     const updated = [...internalLeavePeriods.value]
     updated.splice(index, 1)
@@ -49,7 +36,32 @@ function removeLeavePeriod(index: number) {
 }
 </script>
 
+<template>
+    <!-- container for the leave periods section -->
+    <div :class="$style.settingsSection">
+        <!-- section title -->
+        <h3 style="margin-top: 0;">Leave Periods</h3>
+
+        <!-- loop through each leave period -->
+        <div v-for="(leave, index) in internalLeavePeriods" :key="index" :class="$style.leaveItem">
+            <!-- leave start date input -->
+            <input type="date" v-model="leave.start" :class="$style.periodInput" />
+            <span style="color: white; margin: 0 8px;">to</span>
+            <!-- leave end date input -->
+            <input type="date" v-model="leave.end" :class="$style.periodInput" />
+            <!-- delete button for the current leave period -->
+            <button class="button error" @click="removeLeavePeriod(index)" style="margin-left: 12px;" title="Delete row">✖</button>
+        </div>
+        
+        <!-- button to add a new leave period -->
+        <button class="button" @click="addLeavePeriod" style="margin-top: 8px;">
+            &plus; Add Leave Period
+        </button>
+    </div>
+</template>
+
 <style module>
+/* wrapper style for the leave periods settings card */
 .settingsSection {
     background-color: var(--color-background-dark, #27272e);
     border: 1px solid var(--color-border, #ccc);
@@ -58,23 +70,7 @@ function removeLeavePeriod(index: number) {
     margin-bottom: 24px;
 }
 
-.settingsFlex {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-}
-
-.periodGroup {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.periodLabel {
-    font-weight: bold;
-    color: var(--color-main-text, #fff);
-}
-
+/* styling for input date fields */
 .periodInput {
     width: 100% !important;
     max-width: 100% !important; 
@@ -87,6 +83,7 @@ function removeLeavePeriod(index: number) {
     color: var(--color-main-text, #fff);
 }
 
+/* flex container for date inputs and the delete button */
 .leaveItem {
     display: flex;
     align-items: center;

@@ -1,4 +1,13 @@
+<!--
+This is the AppFooter component. It is used to display the footer credits of the page.
+-->
+
+<script setup lang="ts">
+
+</script>
+
 <template>
+    <!-- container for the footer credits -->
     <div :class="$style.footerCredits">
         Mihuț Luca-Adrian, Universitatea Politehnica Timișoara, <a href="mailto:luca.mihut@student.upt.ro">luca.mihut@student.upt.ro</a>, 
         <a href="https://github.com/lukettoOoO" target="_blank" rel="noopener noreferrer">GitHub</a> | 
@@ -6,11 +15,8 @@
     </div>
 </template>
 
-<script setup lang="ts">
-
-</script>
-
 <style module>
+/* style for the footer container */
 .footerCredits {
     text-align: center;
     font-size: 12px;
@@ -19,11 +25,13 @@
     padding-bottom: 20px;
 }
 
+/* style for the footer anchor links */
 .footerCredits a {
     color: #666;
     text-decoration: none;
 }
 
+/* style for anchor links hover state */
 .footerCredits a:hover {
     text-decoration: underline;
     color: #888;

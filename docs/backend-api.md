@@ -1,5 +1,19 @@
 # Backend (PHP/Nextcloud API)
-This section describes how the backend APIs and business logic works.
+This section describes how the backend APIs and business logic work.
+
+
+## Table of Contents
+
+- [High-Level Backend Architecture](#high-level-backend-architecture)
+- [appinfo/info.xml](#appinfoinfoxml)
+- [lib/AppInfo/Application.php](#libappinfoapplicationphp)
+- [lib/Controller/PageController.php](#libcontrollerpagecontrollerphp)
+- [templates/index.php](#templatesindexphp)
+- [lib/Controller/ActivityController.php](#libcontrolleractivitycontrollerphp)
+- [lib/Controller/DocumentController.php](#libcontrollerdocumentcontrollerphp)
+- [lib/Data/DocumentDataService.php](#libdatadocumentdataservicephp)
+- [lib/Data/TimetableDataService.php](#libakovdataservicephp)
+
 
 The backend is implemented as a Nextcloud app written in PHP. It uses the Nextcloud API to interact with the Nextcloud platform.
 
@@ -77,9 +91,9 @@ templates/: Contains the templates
 tests/: Contains the tests
 ```
 
-In my case, where I use Nextcloud AIO, the generated app archive must be extracted in the docker volume associated to the Nextcloud App container. For example, the volume should be located at `/var/lib/docker/volumes/nextcloud_aio_nextcloud_nextcloud-data/_data/custom_apps/`.
+In my case, where I use Nextcloud AIO, the generated app archive must be extracted in the docker volume associated with the Nextcloud App container. For example, the volume should be located at `/var/lib/docker/volumes/nextcloud_aio_nextcloud_nextcloud-data/_data/custom_apps/`.
 
-After pasting the app into the docker volume associated to the Nextcloud App container, the app should appear in the Nextcloud Apps page from where it should be enabled by a Nextcloud user with admin privileges. The app will then be automatically installed, the database migrations will be applied, and the necessary assets will be generated.
+After pasting the app into the docker volume associated with the Nextcloud App container, the app should appear in the Nextcloud Apps page from where it should be enabled by a Nextcloud user with admin privileges. The app will then be automatically installed, the database migrations will be applied, and the necessary assets will be generated.
 
 ## [appinfo/info.xml](../appinfo/info.xml)
 ```xml
@@ -201,7 +215,7 @@ public function boot(IBootContext $context): void {
 *Any code that should run once for every Nextcloud process goes into the `boot` method of an app’s `Application` class.*
 (https://docs.nextcloud.com/server/latest/developer_manual/app_development/bootstrap.html)
 
-*Routes can be visualized using the following Nextcloud AIO command:*]
+*Routes can be visualized using the following Nextcloud AIO command:
 ```bash
 # this returns all routes for the app, filtered by the app name
 luca@debian-eos:/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp$ sudo docker exec --user www-data nextcloud-aio-nextcloud php occ route:list | grep dctistafftimekeepingapp
@@ -251,7 +265,7 @@ This is the main page that will load the frontend application; in this case, the
 The `index` method is a method that is called when the frontend application is launched using the Nextcloud sidebar; this method is responsible for rendering the main page of the app and providing initial state data for the frontend
 - `@param ?string $getParameter` - optional parameter that can be passed to the route using `?getParameter=value` in the browser URL (ex. a file path)
 - `@return TemplateResponse` - the response that is returned to the frontend, loading the frontend vue app (basically returns an HTML page with the vue app embedded in it), `templates/index.php` is the template file that is used to render the main page of the app
-Since the app uses a Nextcloud internal sidebar, `$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent());` is used to to tell Nextcloud that the app will use an internal sidebar, and that it will be injected into its internal Javascript/HTML code.
+Since the app uses a Nextcloud internal sidebar, `$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent());` is used to tell Nextcloud that the app will use an internal sidebar, and that it will be injected into its internal Javascript/HTML code.
 
 ## [templates/index.php](../templates/index.php)
 
@@ -299,7 +313,7 @@ graph TD
     class Template,Div,JS,CSS template;
 ```
 
-## [lib/ActivityController.php](../lib/Controller/ActivityController.php)
+## [lib/Controller/ActivityController.php](../lib/Controller/ActivityController.php)
 
 All controllers use the `Controller` class as its parent class, which is a base class for all controllers in Nextcloud; this class provides common functionality to all controllers, such as the ability to dispatch events and the ability to get the current user session. In order to use these tools the required services must be injected into the constructor of the controller.
 
@@ -351,7 +365,7 @@ $rawBody = file_get_contents('php://input');
 $body = json_decode($rawBody, true) ?? [];
 $courses = $body['courses'] ?? $body ?? [];
 ```
-The activities may arrive from the frontend in the type of an array or an encoded string of an array, the method handles both cases.
+The activities may arrive from the frontend as an array or an encoded string of an array, the method handles both cases.
 Then, it starts a database transaction using the `$dbConnection` database connection and starts iterating through the extracted list of courses array `$courses`, performing the same operations as the `saveActivity()` method for each activity in the list. The only difference is that this method collects the IDs of the saved activities in an array `$savedIds` and returns it to the frontend using Nextcloud's built-in method for returning JSON responses called `DataResponse`, where the JSON array is embedded within it.
 After the loop, it calls $this->dbConnection->commit() to commit the transaction and permanently save all the changes to the database. In case of error it returns a JSON array containing the error details and uses `rollBack()` to undo the transaction.
 
@@ -370,7 +384,7 @@ The request is sent by the frontend when the user clicks on the "Reset" button o
 Like the `deleteActivity()` method, it begins with validating the user and then passes the required parameters to the `deleteAllActivitiesForUser()` method of the `ActivityService` class to do the necessary deletion and return the result to the frontend.
 It returns a simple JSON array with the result of the operation.
 
-## [lib/DocumentController](../lib/Controller/DocumentController.php)
+## [lib/Controller/DocumentController.php](../lib/Controller/DocumentController.php)
 
 This controller class is used mainly for Excel file read/write operations. It depends on `TimetableDataService` for timetable data parsing and extracting the activities and on `DocumentDataService` for generating the annex and monthly timesheet documents. It also uses `ActivityService` to get the activities saved in the database. `ITempManager` is an internal Nextcloud utility class for managing temporary files.
 
@@ -384,11 +398,11 @@ This method responds to an HTTP `GET` request via the `'/download/annex' `route.
 It validates the user, extracts the month and year from the request, gets all activities for the user from the database, generates an annex template using the `DocumentDataService` and returns a `DataDownloadResponse` containing the file content, the file name and the file type.
 
 The method uses `$username = $this->request->getParam('userName', $user->getDisplayName());` to extract the name of the user from the request. If no username is provided, it uses the user's display name from the user session. These names will be used to be filled in the annex document title. If the username contains spaces, they will be replaced by underscores to make the filename valid. If no username is found, the user's UID will be used.
-The observations are extracted from the request too (being transmitted as URL parameters). and are decoded from JSON format into a PHP array. These observations will be filled in the annex.
+The observations are extracted from the request too (being transmitted as URL parameters) and are decoded from JSON format into a PHP array. These observations will be filled in the annex.
 The month and year are also extracted from the request.
 The activities of the user are extracted from the database using the `getActivitiesForUser()` method from the `ActivityService` class. This method takes the user id as parameter and returns an array of activities for the given user.
 The `generateAnnexTemplate()` method of the `DocumentDataService` class is then used to generate an annex template with the extracted activities and observations. This method takes as parameters an array of activities, an array of observations, a username and the month and year. It returns the path to the generated annex file.
-`DataDownloadResponse` doesn't take the temp file on the disk created by `generateAnnexTemplate()`, but rather the content of the file. So the `downloadAnnex()` method reads the file content from the path returned by `generateAnnexTemplate()` using `file_get_contents()` and then passes the content to `DataDownloadResponse`. It also closes the file handle for the opened temporary file and deletes the temporary file using `unlink()`. It also includes in the `DataDownloadResponse` the generated file name using the current logged in user's username (and the current month and year) and the file type (mime type). When `DataDownloadResponse` is returned to the frontend, it triggers the download of the annex file in the browser because Nextcloud adds specific headers to the response that tell the browser to download the file instead of displaying it. For example, it sets the `Content-Disposition` header to `attachment` and the `Content-Type` header to the mime type of the file.
+`DataDownloadResponse` doesn't take the temp file on disk created by `generateAnnexTemplate()`, but rather the content of the file. So the `downloadAnnex()` method reads the file content from the path returned by `generateAnnexTemplate()` using `file_get_contents()` and then passes the content to `DataDownloadResponse`. It also closes the file handle for the opened temporary file and deletes the temporary file using `unlink()`. It also includes in the `DataDownloadResponse` the generated file name using the current logged in user's username (and the current month and year) and the file type (mime type). When `DataDownloadResponse` is returned to the frontend, it triggers the download of the annex file in the browser because Nextcloud adds specific headers to the response that tell the browser to download the file instead of displaying it. For example, it sets the `Content-Disposition` header to `attachment` and the `Content-Type` header to the mime type of the file.
 
 ### `downloadMonthlyTimesheet(): DataDownloadResponse`
 
@@ -402,7 +416,7 @@ This method responds to an HTTP `POST` request via the `'/upload-excel'` route. 
 
 The method starts with validating the received file through the `POST` request which is obtained using `getUploadedFile()` method from the `IRequest` class. It checks if the file is empty, if it has an error, or if it is not an Excel file (by checking the file extension). 
 It then uses `ITempManager` to create a temporary file and moves the uploaded file to the temporary file. This temporary file is only used to pass the file to the `TimetableDataService` class to be parsed. `TimetableDataService` parses and extracts all the activities from the Excel file, checks for valid time entries and returns an array of activities to be displayed in the frontend for the user to review and edit before saving them to the database and moving on to the calendar. The `DataResponse` class is used to return a JSON response to the frontend.
-The method also unlinks the temporary file to avoid memory leaks. It also handles errors and returns an empty response with the appropriate error message.
+The method also deletes (unlinks) the temporary file to avoid memory leaks. It also handles errors and returns an empty response with the appropriate error message.
 
 ## [lib/Data/DocumentDataService.php](../lib/Data/DocumentDataService.php)
 
@@ -446,7 +460,7 @@ $sheet->getStyle('A7')->getAlignment()
     ->setVertical(Alignment::VERTICAL_CENTER);
 
 ```
--**Adding borders and background colors:**
+**Adding borders and background colors:**
 ```php
 $sheet->getStyle('A1:B10')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
 $sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD9D9D9');
@@ -482,7 +496,7 @@ $writer = new Xlsx($spreadsheet);
 $writer->save($tempFilePath); // saves the physical file to the server disk
 ```
 
-This class has two main function for the two main documents generated by this app: `generateAnnexTemplate()` and `generateMonthlyTimesheetTemplate()`. Beside extensive usage of the `PhpSpreadsheet` library, they also have various helper methods that are used to generate the documents, such as `getWeeksForMonth()`, `getOrthodoxEasterDate()`, `getCatholicEasterDate()`, and `getWorkingDays()`.
+This class has two main functions for the two main documents generated by this app: `generateAnnexTemplate()` and `generateMonthlyTimesheetTemplate()`. Beside extensive usage of the `PhpSpreadsheet` library, they also have various helper methods that are used to generate the documents, such as `getWeeksForMonth()`, `getOrthodoxEasterDate()`, `getCatholicEasterDate()`, and `getWorkingDays()`.
 
 ### `generateAnnexTemplate(...): string`
 
@@ -492,15 +506,15 @@ The steps the method follows are:
 1. Validate parameters
 2. Instantiate the main spreadsheet and creating a separate sheet for each week in the month (the weeks are calculated using the `getWeeksForMonth` helper method from this class)
 3. The template is created visually using the `buildSheet` method in this class
-4. The spreadsheet is then saved to the disk of the server as a temporary file using `ITempManager` class
+4. The spreadsheet is then saved to the server disk as a temporary file using `ITempManager` class
 5. The method then returns the path to the temporary file which contains the generated annex Excel file.
 
 ### `getWeeksForMonth(int $year, int $month): array`
 
 (https://www.php.net/manual/en/class.datetime.php)
-The `DateTime` PHP library is pretty useful for manipulating dates because it understands english keywords. The weeks in the timekeeping documents must be strict, meaning that the weeks must start on a monday and end on a sunday.
+The `DateTime` PHP library is pretty useful for manipulating dates because it understands English keywords. The weeks in the timekeeping documents must be strict, meaning that the weeks must start on a Monday and end on a Sunday.
 The method finds the first monday of the month and then creates weeks of 7 days until the end of the month is included in a week.
-It then returns an array of weeks, where each week is an array of 7 `DateTime` objects representing the days of the week (from monday to sunday), along with an index and a key for each week.
+It then returns an array of weeks, where each week is an array of 7 `DateTime` objects representing the days of the week (from Monday to Sunday), along with an index and a key for each week.
 The week key is represented in the format `2026-6-1` (year-month-day of the week) so it can be matched with the `week_key` column in the `activities` table from the database.
 
 ### `buildSheet(...): void`
@@ -508,13 +522,13 @@ The week key is represented in the format `2026-6-1` (year-month-day of the week
 This method is called for every sheet representing a week in the annex.
 `PhpSpreadsheet` library was used as described in the examples above in order to format the sheets based on the example annex documents I received from my coordinator.
 1. The static layout and headers are constructed using the library
-2. Fill in the days of week headers
+2. Fill in the days of the week headers
 3. Initialize all the time slots with `'-'`
 4. Mapping each monthly timesheet activity sub-category to an annex category (ex. `"Curs" => "A I (C)"`, `"Documentare pentru cercetare" => "B"`), initializing daily totals and non-working activities which should not count in the timekeeping
 5. Injecting the activities in the cells:
     - Filtering the activities for the current week from the total activities array by matching their week key to the current week key for the sheet (week keys are represented in the format `2026-6-1`; activities are stored in the database with their corresponding `week_key` so they are extracted this way by the `ActivityService` class)
     - For each activity, it determines the exact calendar date (the DateTime object) based on the name index of the day, which allows it to check for holidays and overlapping months before injecting the data.
-    - For each activity, it injects the data in the appropriate cell (ex. if the activity type is "Curs" and is on a monday, it will be injected in column `D`, each column from `D` to `J` corresponds to a weekday)
+    - For each activity, it injects the data in the appropriate cell (ex. if the activity type is "Curs" and is on a Monday, it will be injected in column `D`, each column from `D` to `J` corresponds to a weekday)
     - The time slots for each activity are calculated based on the `start_time` and `end_time` of the activity (the times are split into one hour intervals)
     - If an activity takes three hours, for example, it must take over three cells (down the rows from `start_time`) in the annex table
     - The activities are placed in the table starting from under the header row (row 9 - baseRow) to the last row above the daily totals row (row 22)
@@ -535,14 +549,14 @@ This method generates the monthly timesheet which specifies how many worked hour
 4. Under the headers set the first day of the month and last day of the month
 5. Index each table column header in the sheet under the period row
 6. Map each activity (object) type to the column in the table where its worked hours will be counted 
-7. Initialize holidays and calculate orthodox and catholic easter dates (and their afferent holiday dates like pentecost or good friday) based on their respective helper methods `getOrthodoxEasterDate()` and `getCatholicEasterDate()`
+7. Initialize holidays and calculate Orthodox and Catholic Easter dates (and their associated holiday dates like Pentecost or Good Friday) based on their respective helper methods `getOrthodoxEasterDate()` and `getCatholicEasterDate()`
 8. The rows of the table in this sheet each represents a week in the current month, while the columns of the table each represents the worked hours for the respective activity type, in that respective week (ex. in the column for `ore Curs` (lectures) you will see the sum of hours the user has in lectures for that respective week)
     - Each row starts with the index (Nr. Crt), the week range (Zile / săptămâni), the name of the staff member (Nume și prenume\n cadru didactic) and their academic rank (Grad didactic)
     - A loop that goes through each week of the current month (calculated again with the helper method `getWeeksForMonth()`) will inject the worked hours for each activity in each week
     - The week range label (ex. `01…05`) is calculated by first filtering the 7 days of the current week to keep only the dates belonging to the current month
-    - Calculates the working days in the week exluding weekends and holidays in order to calculate the expected working hours for each week (this is the number in red placed at the end of each row in the table) `$expectedHours = $workingDaysInWeek * 8;` (a total of required working hours for the week will also be calculated)
+    - Calculates the working days in the week excluding weekends and holidays in order to calculate the expected working hours for each week (this is the number in red placed at the end of each row in the table) `$expectedHours = $workingDaysInWeek * 8;` (a total of required working hours for the week will also be calculated)
     - Filtering the activities for the current week from the total activities array by matching their week key to the current week key for the sheet (week keys are represented in the format `2026-6-1`; activities are stored in the database with their corresponding `week_key` so they are extracted this way by the `ActivityService` class)
-    - The duration of each activity is added to its corresponding cell in the table based on its sub-category, this is an easy task since I already mapped each sub-activity to its corresponding columnn letter in an array (`$typeToColumn`), also, the row is selected by `currentRow` which corresponds to the current week index and increments each loop ; the durations are also added to a grand total of the week in column `'V'`
+    - The duration of each activity is added to its corresponding cell in the table based on its sub-category, this is an easy task since I already mapped each sub-activity to its corresponding column letter in an array (`$typeToColumn`), also, the row is selected by `currentRow` which corresponds to the current week index and increments each loop; the durations are also added to a grand total of the week in column `'V'`
     - A week total is also calculated
     - An observation text is added in the observation column for that week (column `U`); this is only done for non-working activities and info is displayed about them in these observations if they occur in the current week
     - A grand month total is also calculated
@@ -669,7 +683,7 @@ graph TD
 ![Monthly Timesheet Month Example](./monthly_timesheet_month_example.png)
 ![Monthly Timesheet Holidays & Leaves Example](./monthly_timesheet_holidays_and_leaves_example.png)
 
-## [/lib/Data/TimetableDataService.php](../lib/Data/TimetableDataService.php)
+## [lib/Data/TimetableDataService.php](../lib/Data/TimetableDataService.php)
 
 This is the class that extracts all the important data from the uploaded .xlsx file using the `extractTimetableData()` method which returns all the activities from the faculty time table in a structured format and involves the usage of the `PhpSpreadsheet` library but this time for parsing. (https://phpspreadsheet.readthedocs.io/en/latest/)
 
@@ -714,8 +728,8 @@ I have discovered that the faculty's timesheet includes hidden sheets which cont
 | `$` | Asserts the end of the string. |
 
 *So the regex `/^\d{2}-\d{2}$/` matches strings that start with exactly two digits, followed by a hyphen, and end with exactly two digits.*
-A new day is considered when reaching the `’08-09’` time interval. `$currentDayIndex` is incremented each time a new day is reached during the parsing and the actual current day (`$currentDay`) is determined using the `$daysOfWeek` array by accessing the day at its specific index.
-Activities are extracted starting from column C (column index 3) of the sheet. Activities that are longer than one hour are spread down on multiple merged rows. For every new cell parsed the helper method `getMergeRange()` is used to tell if the cell is part of a merged block and also check the dimension of the merged block (for ex. `C5:C7`) (it returns the range of the merged cells; if the cells are not merged, it returns `null`). Now that a merged block is found, it is being split into two elements (boundaries): `$topLeftStr` (for ex. `C5`) and `$bottomRightStr` (for ex. `C7`). If the parsing has reached a cell address that is part of a merged block, but it is not the highest boundary of the block (`$topLeftStr`), it is not considered relevant and the loop skips to the next cell. If it wasn’t for this logic, for example, a course that is three hours (10-13) long would’ve been extracted three times as the same course, but at different time intervals (10-11, 11-12, 12-13) which is not correct. So if it's not first cell in the area, that means that it was extracted.
+A new day is considered when reaching the `'08-09'` time interval. `$currentDayIndex` is incremented each time a new day is reached during the parsing and the actual current day (`$currentDay`) is determined using the `$daysOfWeek` array by accessing the day at its specific index.
+Activities are extracted starting from column C (column index 3) of the sheet. Activities that are longer than one hour are spread down on multiple merged rows. For every new cell parsed the helper method `getMergeRange()` is used to tell if the cell is part of a merged block and also check the dimension of the merged block (for ex. `C5:C7`) (it returns the range of the merged cells; if the cells are not merged, it returns `null`). Now that a merged block is found, it is being split into two elements (boundaries): `$topLeftStr` (for ex. `C5`) and `$bottomRightStr` (for ex. `C7`). If the parsing has reached a cell address that is part of a merged block, but it is not the highest boundary of the block (`$topLeftStr`), it is not considered relevant and the loop skips to the next cell. If it wasn’t for this logic, for example, a course that is three hours (10-13) long would’ve been extracted three times as the same course, but at different time intervals (10-11, 11-12, 12-13) which is not correct. So if it's not the first cell in the area, that means that it was extracted.
 ```php
 $mergeRange = $this->getMergeRange($cellAddress, $mergedCells); // $cellAddress is the current cell address that the loop has reached
 if ($mergeRange) {
@@ -725,7 +739,7 @@ if ($mergeRange) {
     }
 }
 ```
-The PHP method `preg_match()` is used to match regular expressions to the extracted strings from the cells. The regex `/^(.*?)\s*\(\s*(c|s|l|p|curs[^)]*|seminar)\s*\)(.*)$/ui` expects timetable data that has the following format: `[Course Name] ( [Type] ) [Everything Else]`. The method splits the text into three variables: `$courseName`, `$activityType`, `$remainder`. Organisational labels (like "Seria 2 (D)") are being skipped.
+The PHP method `preg_match()` is used to match regular expressions to the extracted strings from the cells. The regex `/^(.*?)\s*\(\s*(c|s|l|p|curs[^)]*|seminar)\s*\)(.*)$/ui` expects timetable data that has the following format: `[Course Name] ( [Type] ) [Everything Else]`. The method splits the text into three variables: `$courseName`, `$activityType`, `$remainder`. Organizational labels (like "Seria 2 (D)") are being skipped.
 
 | Regex Component | Description |
 |-----------------|-------------|
@@ -735,7 +749,7 @@ The PHP method `preg_match()` is used to match regular expressions to the extrac
 | `\s*` | matches optional whitespace before the opening parenthesis, inside the parenthesis or before closing parenthesis |
 | `(c\|s\|l\|p\|curs[^)]*\|seminar)` | matches one of c, s, l, p, curs[^)]* (for ex. curs optional), seminar |
 | `\)` | matches closing parenthesis |
-| `(.*)` | captures everything after the parenthesised label |
+| `(.*)` | captures everything after the parenthesized label |
 
 The remainder string contains data such as the room or the staff of the activity. Multiple possibilities for location data are being checked using the following regular expressions. `/(?:sala|room)\s+([^,]+)/ui` looks for the word "sala" or "room". If it finds, for example, "sala B515", it saves "B515" as the location and uses `str_replace()` to erase "sala B515" from the remainder. `'/^([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui'` looks for direct matches based on the locations legend provided in the timetable. `'/\s([A-Z][0-9]{1,3}[a-zA-Z]?|SPM[0-9]{3}|P[0-9]+|S[0-9]+|D1|ASPC.*?|30[0-9]CP)$/ui'` looks for the location at the end of the string.
 The next data that is being extracted from the remainder is the staff name (`$staffName`). First, unnecessary trailing data is being split from the remainder string using the PHP method `preg_split()` with the regular expression `/ (sapt|week|luni|marti|miercuri|joi|vineri|monday|tuesday|wednesday|thursday|friday) /i`. After that, unnecessary whitespace or characters are being removed using PHP trimming methods and the staff name is extracted. 

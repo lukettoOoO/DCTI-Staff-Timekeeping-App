@@ -1,5 +1,15 @@
 # Backend Database
 
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Migrations (`lib/Migration/`)](#migrations-libmigration)
+- [Entity (`lib/Db/Activity.php`)](#entity-libdbactivityphp)
+- [Mapper (`lib/Db/ActivityMapper.php`)](#mapper-libdbactivitymapperphp)
+- [Service (`lib/Service/ActivityService.php`)](#service-libserviceactivityservicephp)
+- [Controller (`lib/Controller/ActivityController.php`)](#controller-libcontrolleractivitycontrollerphp)
+
 This section describes the database architecture and how the backend code interacts with it.
 The Nextcloud app follows a clean, layered architectural pattern, separating the database schema, data models, query logic, and business rules.
 
@@ -98,7 +108,7 @@ The table also utilizes the following indexes to ensure high performance when qu
 - **Primary Key**: `id`
 - **Index**: `dctistaff_act_uid_index` on `(user_id)` to speed up fetching the activities of a specific user.
 - **Index**: `dctistaff_act_uid_week_index` on `(user_id, week_key)` to optimize retrieving activities for a given user within a specific week.
-This is the initial database migration (`Version000000Date20260419.php`) that creates the table from scratch. It first retrieves the current state of the database schema using `$schemaClosure()` (a callback function from the `Closure` PHP library) and if there is no already created table, it uses the `$schema->createTable()` and `$table->addColumn()` built-in methods provided by the database abstraction layer of Nextcloud to define the table columns, data types, and constraints (like `autoincrement` and `notnull`).
+This is the initial database migration (`Version000000Date20260419.php`) that creates the table from scratch. It first retrieves the current state of the database schema using `$schemaClosure()` (a callback function from the `Closure` PHP library) and if the table does not already exist, it uses the `$schema->createTable()` and `$table->addColumn()` built-in methods provided by the database abstraction layer of Nextcloud to define the table columns, data types, and constraints (like `autoincrement` and `notnull`).
 Writing a migration file is pretty straight-forward. Using the `SimpleMigrationStep` library, Nextcloud will automatically translate it into the correct SQL commands for whatever database the server runs (MySQL, PostgreSQL, etc.).
 Multiple Nextcloud APIs are used for building the migrations. `OCP\DB\ISchemaWrapper` is an interface that defines the structure of the database and provides methods like `createTable()`, `getTable()`, etc., for interacting with the database. The `OCP\Migration\IOutput` API ensures internal Nextcloud communication with the terminal providing info and status updates regarding the database (Nextcloud does this internally) and `OCP\Migration\SimpleMigrationStep` is a base class that provides a simple way to create migrations handled internally by Nextcloud (connection, etc.).
 
@@ -117,7 +127,7 @@ As Nextcloud strictly stores the elements of the database as strings, the `addTy
 #### [lib/Db/ActivityMapper.php](../lib/Db/ActivityMapper.php)
 This is the only file in the backend that creates a link from the physical Nextcloud database connection `$db` and the schema `‘dctistaff_activities’` and the rest of the code. All interactions with the database are managed by this code. In the `ActivityMapper` constructor this link is created by passing these parameters to the parent’s `QBMapper` class. By doing this, the ActivityMapper class also automatically inherits methods like `insert()`, `update()` or `delete()` to directly interact with the database.
 Custom interactions with the database can also be created in methods that use the *Query Builder* like `findAllForUser()` and `deleteForUser()`. This is a good practice in general, in order to avoid malicious actions like SQL injection. The *Query Builder* builds the query based on object-oriented expressions that use parametrised queries by creating named parameters so the parameters of the query are transmitted as data directly, not as SQL commands. 
-In `findAllForUser()` method, the `findEntities()` method is used in order to take the raw arrays brought by the Query Builder from the database and map each one to an `Activity` entity. So the method returns an array of Activity objects.
+In `findAllForUser()` method, the `findEntities()` method is used in order to take the raw arrays retrieved by the Query Builder from the database and maps each one to an `Activity` entity. So the method returns an array of Activity objects.
 
 ##### findAllForUser(string $userId): array
 The `findAllForUser()` method is used to retrieve all activities for a specific user. It uses the *Query Builder* to build a query that selects all activities for the given user from the `dctistaff_activities` table. (using *Query Builder*, the built *SQL* query is: `SELECT * FROM dctistaff_activities WHERE user_id = $userId`)
@@ -143,7 +153,7 @@ The `ActivityService` acts as the middleman between the Controller and the Mappe
 - **Formatting**: Preparing the data array before sending it back to the frontend.
 
 ##### getCachedActivities(string $userId): array
-This method should be ran by every method that needs to retrieve activities for a specific user. In the ActivityService class, there are several methods that use this method, and they are all documented in the next section. This method is used to get all activities for a specific user and store them in the cache, for efficiency. If the cache is empty, it retrieves all activities for the given user from the database and stores them in the cache. Otherwise, it returns the cached activities.
+This method should be run by every method that needs to retrieve activities for a specific user. In the ActivityService class, there are several methods that use this method, and they are all documented in the next section. This method is used to get all activities for a specific user and store them in the cache, for efficiency. If the cache is empty, it retrieves all activities for the given user from the database and stores them in the cache. Otherwise, it returns the cached activities.
 
 ##### getActivitiesForUser(string $userId): array
 This method is used to get all activities for a specific user and format them in the desired format for the frontend. It uses the `getCachedActivities()` method to get all activities for the given user and then iterates over each activity to create a new array with the desired format. (For example, the activity ID which in the database is `activity_id` is returned as `id` in the frontend).
@@ -155,7 +165,7 @@ If the activity already exists (`$existingActivity !== null`) that means the use
 In the case of `$editScope === 'current'`, that means that only the **current** activity is being edited. The logic handles overlaps using `assertNoTimeOverlap` method; it only checks if there is already an activity at the time slot in the current week, ensuring that the requested activity does not overlap with another saved activity for the same user. After these verifications, the data is injected onto an `Activity` entity and is updated using the `update()` method of the `ActivityMapper`. 
 
 ##### applyCourseDataToActivity(Activity $activity, array $courseData, bool $preserveWeekKey): void
-This is a simple helper function used to inject the activity data from the frontend into the `Activity` entity object. `$preserveWeekKey` is used to determine whether the activity should stay in its original week or be moved to a new week. If `true`, the `week_key` of the activity is not updated. This is used when editing an entire recurring activity series (`edit_scope = 'all'`) ensuring that every instance keeps its respective week while only details like time or location are changed. If `false`, the `week_key` is updated with the new value from the frontend. This used when creating a new activity or when moving a single existing activity to a completely different week. 
+This is a simple helper function used to inject the activity data from the frontend into the `Activity` entity object. `$preserveWeekKey` is used to determine whether the activity should stay in its original week or be moved to a new week. If `true`, the `week_key` of the activity is not updated. This is used when editing an entire recurring activity series (`edit_scope = 'all'`) ensuring that every instance keeps its respective week while only details like time or location are changed. If `false`, the `week_key` is updated with the new value from the frontend. This is used when creating a new activity or when moving a single existing activity to a completely different week. 
 
 ##### getOverlappingActivities(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = [], bool $strictWeekCheck = false): array
 This is a private helper method that handles the logic for detecting time slot collisions. It iterates through the cached activities of the user, filters out excluded IDs, checks if the day matches, and calculates intersections using the `timeToMinutes` helper. The `$strictWeekCheck` parameter allows callers to choose between strict week matching (for single activity validation) or flexible week matching (for recurring series validation). It returns an array of any `Activity` entities that overlap with the requested time.

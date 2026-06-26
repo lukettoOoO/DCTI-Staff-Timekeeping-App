@@ -1,8 +1,43 @@
 # Frontend (Vue.js)
 
+
+## Table of Contents
+
+- [Prerequisites](#prerequisites)
+- [Frontend Structure (`src/`)](#frontend-structure-src)
+- [Overview](#overview)
+- [Composables, Constants and Utils](#composables-constants-and-utils)
+  - [src/api/activities.ts](#srcapiactivitiests)
+  - [src/composables/useCalendarState.ts](#srccomposablesusecalendarstatets)
+  - [src/composables/useActivityInteraction.ts](#srccomposablesuseactivityinteractionts)
+  - [src/constants/activities.ts](#srcconstantsactivitiests)
+  - [src/utils/dateUtils.ts](#srcutilsdateutilsts)
+  - [src/utils/activityUtils.ts](#srcutilsactivityutilsts)
+  - [src/utils/toastUtils.ts](#srcutilstoastutilsts)
+  - [src/main.ts](#srcmaints)
+  - [src/shims-vue.d.ts](#srcshims-vuedts)
+- [Views and Components](#views-and-components)
+  - [src/views/App.vue](#srcviewsappvue)
+  - [src/views/TimetableData.vue](#srcviewstimetabledatavue)
+    - [src/components/TimetableData/FileUploadSection.vue](#srccomponentstimetabledatafileuploadsectionvue)
+    - [src/components/TimetableData/InfoModal.vue](#srccomponentstimetabledatainfomodalvue)
+    - [src/components/TimetableData/ExtractedCoursesTable.vue](#srccomponentstimetabledataextractedcoursestablevue)
+  - [src/views/TimetableView.vue](#srcviewstimetableviewvue)
+    - [src/components/TimetableView/CalendarHeader.vue](#srccomponentstimetableviewcalendarheadervue)
+    - [src/components/TimetableView/CalendarGrid.vue](#srccomponentstimetableviewcalendargridvue)
+    - [src/components/TimetableView/NewModal.vue](#srccomponentstimetableviewnewmodalvue)
+    - [src/components/TimetableView/EditScopeModal.vue](#srccomponentstimetablevieweditscopemodalvue)
+  - [src/views/DocumentDownload.vue](#srcviewsdocumentdownloadvue)
+    - [src/components/DocumentDownload/DocumentDownloadHeader.vue](#srccomponentsdocumentdownloaddocumentdownloadheadervue)
+    - [src/components/DocumentDownload/DocumentDownloadCards.vue](#srccomponentsdocumentdownloaddocumentdownloadcardsvue)
+    - [src/components/DocumentDownload/DocumentSettings.vue](#srccomponentsdocumentdownloaddocumentsettingsvue)
+    - [src/components/DocumentDownload/LeavePeriods.vue](#srccomponentsdocumentdownloadleaveperiodsvue)
+    - [src/components/DocumentDownload/DocumentObservations.vue](#srccomponentsdocumentdownloaddocumentobservationsvue)
+    - [src/components/DocumentDownload/AppFooter.vue](#srccomponentsdocumentdownloadappfootervue)
+
 ## Prerequisites
 
-The frontend application is built using **Vue 3** and **TypeScript**, integrating seamlessly into the Nextcloud ecosystem. N
+The frontend application is built using **Vue 3** and **TypeScript**, integrating seamlessly into the Nextcloud ecosystem.
 
 **Prerequisites:**
 - Development requires **Node.js** and **npm** (at the current LTS versions, usually declared in the `package.json` file under the `engines` field, for example Node 24 and npm 11).
@@ -32,7 +67,8 @@ src/
 ├── constants/    # global variables and values (e.g., colors, standard IDs, predefined lists)
 ├── utils/        # helper functions (e.g., date parsing, time calculations)
 ├── views/        # main pages/screens of the application (e.g., TimetableView, TimetableData, DocumentDownload)
-└── main.ts       # entry point; instantiate Vue and "attach" it to the base Nextcloud page
+├── main.ts       # entry point; instantiate Vue and "attach" it to the base Nextcloud page
+└── shims-vue.d.ts # typescript declarations to allow importing vue components
 ```
 
 ## Overview
@@ -130,9 +166,9 @@ This function is used to handle the calendar state for the app, keeping the cale
 }
 ```
 `validDaysForCurrentWeek` is a computed property that filters out of `calendarDays` only the valid days of the week (the ones that are in the current month and not a holiday) using the `isValid` property from `calendarDays`.
-`monthOptions` (computed proprety) are the months of the year mapped to an index.
+`monthOptions` (computed property) are the months of the year mapped to an index.
 `yearOptions` (computed property) are the years to display in the year dropdown and are calculated using the `currentYear` ref and `Date` methods. It returns an array of 5 years (the current year and 2 before and 2 after). The years are stored in ascending order.
-`handleMonthChange`, `handleYearChange`, `handleWeekChange` are functions that respond to the event of selecting different month, year or week values from the dropdowns of the calendar. They handle these events by getting the target element of the event `onst target = event.target as HTMLSelectElement | null` and calculating the new values for `currentMonth`, `currentYear` and `currentWeekIndex` by parsing the value of the target of the event as a `Number` so it can be used as an index. Vue uses `@change` as an event listener in its `<template>` section where the event handler function is specified and the event data is passed as argument to this function.
+`handleMonthChange`, `handleYearChange`, `handleWeekChange` are functions that respond to the event of selecting different month, year or week values from the dropdowns of the calendar. They handle these events by getting the target element of the event `const target = event.target as HTMLSelectElement | null` and calculating the new values for `currentMonth`, `currentYear` and `currentWeekIndex` by parsing the value of the target of the event as a `Number` so it can be used as an index. Vue uses `@change` as an event listener in its `<template>` section where the event handler function is specified and the event data is passed as argument to this function.
 `watch` works almost in the same way as `computed`, but while `computed` only calculates the new value if it is requested, `watch` calculates the new value no matter if it is needed or not any time its variable changes. `watch` receives as argument the variable it watches and a function to execute when that variable changes; the function receives as argument the new value of the watched variable.
 - The final return block exposes the reactive state variables, computed properties, and event handler functions so that the importing Vue component can access them and bind them to the HTML template.
 
@@ -153,11 +189,11 @@ This function is used to handle the calendar state for the app, keeping the cale
     - `wasResized`: a boolean flag that indicates whether an activity card has been resized, used to prevent the edit modal from opening immediately after a resize operation.
     - `hoveredCell`: the identifier of the calendar cell that is currently being hovered over.
 - It implements the following functions
-    - `onDragtart(event: DragEvent, course: Course)` handles the start of the drag operation, being triggered by `CalendarGrid` when it detects a drag event generated by the DOM. It assigns the currentlt dragged activity to `draggedCourse` and configures the cursor to `'move'` mode using `event.dataTransfer.effectAllowed = 'move'`.
-    - `onDrop(event: DragEvent, newDay: string, newTime: string)` is called when the the user drops the activity card on an empty cell (specified by `newDay` and `newTime`). It calculates the new `end_time` based on the `duration_hours` of the dragged activity. It checks for overlaps and if there are none, it updates the activity's `day`, `start_time`, `end_time`, and `duration_hours`. Finally, it calls `triggerEditScope` to handle the selection of the scope of the activity through the modal.
-    - `handleDragEnd()` resets the drage state at the end of the action.
+    - `onDragStart(event: DragEvent, course: Course)` handles the start of the drag operation, being triggered by `CalendarGrid` when it detects a drag event generated by the DOM. It assigns the currently dragged activity to `draggedCourse` and configures the cursor to `'move'` mode using `event.dataTransfer.effectAllowed = 'move'`.
+    - `onDrop(event: DragEvent, newDay: string, newTime: string)` is called when the user drops the activity card on an empty cell (specified by `newDay` and `newTime`). It calculates the new `end_time` based on the `duration_hours` of the dragged activity. It checks for overlaps and if there are none, it updates the activity's `day`, `start_time`, `end_time`, and `duration_hours`. Finally, it calls `triggerEditScope` to handle the selection of the scope of the activity through the modal.
+    - `handleDragEnd()` resets the drag state at the end of the action.
     - `handleCourseClick(course: Course, openEditModal: (course: Course) => void)` is called when the user clicks on an activity card. It checks if the activity card has been resized to not open the edit modal in that case. It then opens the edit modal after the check using `openEditModal(course)`.
-    - `initResize(course: Course, event: MouseEvent, direction: 'top' | 'bottom' = 'bottom')` is called when the `mousedown` event is triggered on the resize handles of an activity card. It saves the start position of the mouse (`clientY`), the initial `duration_hours` of the activity and the activity object itself. It automatically adds the global event listeners on `window` object for `mousemove` and `mouseup` to track the cursor movement on the screen using the binded functions `onMouseMove` and `onMouseUp`, described below (these functions are now automatically called by the browser whenever the event is triggered). Now everything is prepared for the resizing of the activity.
+    - `initResize(course: Course, event: MouseEvent, direction: 'top' | 'bottom' = 'bottom')` is called when the `mousedown` event is triggered on the resize handles of an activity card. It saves the start position of the mouse (`clientY`), the initial `duration_hours` of the activity and the activity object itself. It automatically adds the global event listeners on `window` object for `mousemove` and `mouseup` to track the cursor movement on the screen using the bound functions `onMouseMove` and `onMouseUp`, described below (these functions are now automatically called by the browser whenever the event is triggered). Now everything is prepared for the resizing of the activity.
     - The height of a CSS cell in my calendar is exactly **81 pixels**. This value is used to calculate the new duration of the activity when resizing, by calculating the difference in pixels between the current and starting y-coordinate of the mouse and dividing it by 81 (the height of a cell). `onMouseMove(event: MouseEvent)` calculates the difference in pixels on the Y-axis (`const deltaY = event.clientY - startY.value`) and converts it to the number of hours added/subtracted: `hoursAdded = Math.round(deltaY / 81)`. There are two directions in which the activity card can be dragged:
         - `'bottom'`: the added hours are added to the initial duration of the activity; calculates the new start hour and end hour of the activity, the limit being hour 22; it checks for overlaps and updates the values of the currently `resizingCourse` with the new times.
         - `'top'`: the added hours are subtracted from the initial duration of the activity; calculates the new start hour and end hour of the activity, the limit being hour 8; it checks for overlaps and updates the values of the currently `resizingCourse` with the new times.
@@ -182,7 +218,7 @@ const activityTypeGroups = [
 ### [src/utils/dateUtils.ts](../src/utils/dateUtils.ts)
 - This includes all the utility functions of the app related to date calculations for the calendar and other functionalities. It contains multiple helper functions that handle date calculations. Most of these functions use methods from `Date`.
 - `addDays(date: Date, days: number)` simply adds a specified number of days to a given date. 
-- `startOfWeek(date: Date)` calculates the Monday of the the week that the date given as argument to the function is; it does this by calculating an offset based on the day index of the week (0-6, where 0 is Sunday), i.e. if the given date is a Monday, the offset will be 0, if it is a Tuesday, the offset will be -1, and so on (it uses the formula `offset = dayIndex === 0 ? -6 : 1 - dayIndex`); the date of the Monday is obtained by subtracting the offset from the given date.
+- `startOfWeek(date: Date)` calculates the Monday of the week that the date given as argument to the function is; it does this by calculating an offset based on the day index of the week (0-6, where 0 is Sunday), i.e. if the given date is a Monday, the offset will be 0, if it is a Tuesday, the offset will be -1, and so on (it uses the formula `offset = dayIndex === 0 ? -6 : 1 - dayIndex`); the date of the Monday is obtained by subtracting the offset from the given date.
 - `formatShortDate(date: Date)` formats a date in `dd Mmm` format and `formatLongDate(date: Date)` formats a date in `dd Mmm yyyy` format.
 - `getWeeksForMonth(year: number, month: number)` returns the weeks for a specific month and year in the form of an array. This is important for the dropdown menu in the calendar from which the user selects the desired week in the selected month. The function first validates the data and calculates `firstDayOfMonth` and `lastDayOfMonth`. It uses `startOfWeek(date: Date)` to calculate the first Monday of the week that the date of `firstDayOfMonth` is in and starts a loop which runs as long as the `currentStart` date is less than or equal to the `lastDayOfMonth` date. In each iteration of the loop, it calculates the end of the current week by adding 6 days to the `currentStart` date. Then, it adjusts the `validStart` and `validEnd` dates to be within the range of the current month (so that only days in the current month are considered for the weeks). Finally, it pushes the week object into the `weeks` array and updates the `currentStart` date to the `currentEnd` date + 1 day to move to the next week. Each week object has the following structure:
 ```ts
@@ -196,7 +232,7 @@ const activityTypeGroups = [
 - `getOrthodoxEasterDate(year: number)` calculates the exact date of Orthodox Easter for a given year using Gauss's Easter algorithm. It first computes the date according to the Julian calendar using modulo arithmetic based on the lunar cycle and the solar year. Because the Orthodox Church still uses the Julian calendar for this calculation, the function finally adds 13 days to convert the result into the modern Gregorian calendar date, returning a `Date` object. More info here: https://en.wikipedia.org/wiki/Date_of_Easter#Gauss'_Easter_algorithm
 - `getCatholicEasterDate(year: number)` calculates the exact date of Catholic Easter for a given year using the Computus algorithm (also known as the Meeus/Jones/Butcher algorithm) which computes the date directly for the Gregorian calendar. More info here: https://en.wikipedia.org/wiki/Date_of_Easter#Anonymous_Gregorian_algorithm
 - Using `isHoliday(date: Date)`, the frontend can check if a date is a holiday or not. This function creates an array of hardcoded known holiday dates that occur every year, in conformity with the legislation in Romania and it first checks if the given date is part of this array. It then uses the `checkEasterHolidays` function to calculate if the given date is part of the Easter holidays. This function also uses the offsets `[-2, 0, 1, 49, 50]` to identify the holiday dates related to the Easter holiday (`-2` for Good Friday, `0` for Easter Sunday, `1` for Easter Monday, `49` for Pentecost Sunday, `50` for Pentecost Monday). It adds these offsets to the Easter date given as parameter and checks if the given date of its parent function (`isHoliday`) matches any of the computed Easter-related holiday dates (it also uses timestamps for more accuracy). The function returns `true` if the date is a holiday, and `false` otherwise. 
-- The `isValidTargetDay(year: number, month: number, weekIndex: number, dayName: string)` function is used by the calendar to mark days that are not valid for timekeeping in the current month. A day is valid for timekeeping only if it is part of the current month and is not a holiday. It obtains the weeks in the current month using the `getWeeksForMonth()` function and cheks if the week given as parameter is part of the current month. It also checks if the day name given as parametet is valid for timekeeping by looking up its index in `daysOfWeek` and addint that number to the Monday (`week.start`) of the current week. Finally, it validates that this newly computed date strictly belongs to the currently selected month and is not a public holiday. It returns `true` if the day is valid, `false` otherwise.
+- The `isValidTargetDay(year: number, month: number, weekIndex: number, dayName: string)` function is used by the calendar to mark days that are not valid for timekeeping in the current month. A day is valid for timekeeping only if it is part of the current month and is not a holiday. It obtains the weeks in the current month using the `getWeeksForMonth()` function and checks if the week given as parameter is part of the current month. It also checks if the day name given as parametet is valid for timekeeping by looking up its index in `daysOfWeek` and adding that number to the Monday (`week.start`) of the current week. Finally, it validates that this newly computed date strictly belongs to the currently selected month and is not a public holiday. It returns `true` if the day is valid, `false` otherwise.
 
 ### [src/utils/activityUtils.ts](../src/utils/activityUtils.ts)
 - This file contains all the helper functions that involve activity data manipulation. It also includes the `Course` interface that defines the structure of an activity in terms of the frontend:
@@ -216,7 +252,7 @@ interface Course {
 }
 ```
 - Two activities are the same if they have the same `parent_activity_id`. For example, if an activity is part of a recurring series (they all have the same `parent_activity_id`), then if one activity of the recurring series is edited and "All weeks" is selected, then all the activities under the same series will suffer the change. But if "Current week only" is selected and the activity is edited, then only that specific activity will be edited and it will be completely decoupled from the recurring series, by having its `parent_activity_id` set to `null` (making it a standalone activity).
-- The `calculateDuration(start?: string, end?: string)` is used to calculate the `duration_hourse` of an activity based on its start and end times expected as parameters in the format `HH:MM`. It validates the data end then it extracts the hours from `start` and `end` parametere (ex. `start.split(':')[0] ?? '0', 10`). Then it calculates the difference between them and it guarantees that returns at least the value `1` in case of failure.
+- The `calculateDuration(start?: string, end?: string)` is used to calculate the `duration_hours` of an activity based on its start and end times expected as parameters in the format `HH:MM`. It validates the data and then it extracts the hours from `start` and `end` parametere (ex. `start.split(':')[0] ?? '0', 10`). Then it calculates the difference between them and it guarantees that it returns at least the value `1` in case of failure.
 - `formatHour(timeString?: string)` is used to get the hour part of a string (`HH`), expecting a string in `HH:MM` format: `timeString.split(':')[0]`.
 - Because many activity/staff names use diacritical marks, `normalizeText(text: string)` is used to remove them and convert the text to lowercase. It decomposes the special unicode characters in the string using `normalize("NFD")` and replaces the extra parts from them (ex. the comma from ș) with an empty string using `replace(/[\u0300-\u036f]/g, "")` (regular expression) and converts the string `toLowerCase()`.
 - `isMyCourse(staffName: string, fullName: string)` is one of the most important frontend functions of the app because the app is projected to handle only the personal activities of each staff member extracted from the timetable. Discrepancies between the name that exists in the timetable and the name associated with the Nextcloud account may appear. So, the app starts by formatting the `staffName` to lowercase and eliminating whitespaces: `cleanStaff`. Then it proceeds with eliminating the academic titles from the `cleanStaff` with string parsing and functions. A staff member may have multiple titles and that is also handled here. Then both `cleanStaff` and `fullName` are normalized into `normStaff` and `normUser`, respectively. Then these names are formatted and split by spaces in separate words (`staffParts` and `userParts`). After that, the last name is extracted from `staffParts` and the initial of the first name is also extracted from `staffParts` and checks if the last name matches with any element of `userParts` and also if the initial of the first name matches with any element of `userParts`. If both match, it returns true, otherwise false. There is also a fallback mechanism here for checking if the user name is part of the staff name (in case the staff name is just a single word like "Luca").
@@ -227,6 +263,9 @@ interface Course {
 
 ### [src/main.ts](../src/main.ts)
 - This is the entry point of the frontend Vue.js application. It is used to initialize the Vue app and mount it to the DOM. It is the first executed code by the frontend when the page is loaded. It uses the `createApp` Vue function to initialize a new instance of the Vue application, and the `mount` function to attach the app to a DOM element with the ID `#dctistafftimekeepingapp` (this ID is defined in `templates/index.php`).
+
+### [src/shims-vue.d.ts](../src/shims-vue.d.ts)
+- This is a TypeScript declaration file. It tells the TypeScript compiler how to resolve and type import statements ending with `.vue` (Vue Single File Components), preventing compilation errors when importing `.vue` files inside `.ts` files.
 
 ## Views and Components
 
@@ -277,9 +316,9 @@ watch(activeTab, (newTab) => {
 ```
 - Because data is stored in localStorage as strings, `readStoredNumber(key, fallback)` uses `Number.parseInt()` to convert the stored string back to a number and also provides a fallback value if the stored string is not a valid number. 
 - `onMounted()` registers a callback to be called after the component has been mounted (https://vuejs.org/api/composition-api-lifecycle). That means that when the app is initialized and mounted to the DOM, a callback function is executed (the one associated with `onMounted()`). In my case, the `onMounted()` callback function first gets the `savedTab` from `localStorage` and assigns it to `activeTab` so the previously opened tab is selected. It also reads the values for the last selected month and year to assign them to the `selectedMonth` and `selectedYear` reactive variables, respectively, using the `readStoredNumber` helper function. Nextcloud automatically injects a JavaScript object called `OC` into the browser which contains various utilities and data about the current user's Nextcloud session (https://docs.nextcloud.com/server/latest/developer_manual/digging_deeper/javascript-apis.html) (it says in their documentation that it is not safe to use `OC` but they have not changed the `getCurrentUser` function in over 10 years and many community apps use it, so they assure backwards compatibility). `window` represents the root object of the browser and has various properties and methods that can be used to interact with the browser. The `OC` object is a property of the `window` object. So, using `window.OC.getCurrentUser()`, the username of the currently logged in user is extracted and assigned to the reactive variable `loggedInUser`. This is the end of the `onMounted()` callback function.
-- Multiple functions that handle sidebar visibility are used: `hideSidebar()`, `openSidebar()`, `toggleSidebar()`. I have done this to enhance the main page visibility so the user can close the sidebar if they want for more space. Each of these functions use the `isSidebarHidden` reactive variable and the Nextcloud sidebar (down in the `template` section) reacts based of these variables using the `v-show="!isSidebarHidden"` directive. When the variable becomes `true`, Vue automatically hides the sidebar element from the page. Because the Nextcloud implicit styles force the main content page (`.app-content`) to have a fixed left margin to always leave space for the sidebar, even closing the sidebar would leave empty space there. To solve this, the functions add and remove the `dcti-hide-sidebar` CSS class which encapsulates the `.app-content` down in the `style` section. `toggleSidebar()` function toggles the sidebar by checking the value of the `isSidebarHidden` reactive variable. If the sidebar is hidden, it opens it by calling `openSidebar()`. If the sidebar is not hidden, it hides it by calling `hideSidebar()`.
+- Multiple functions that handle sidebar visibility are used: `hideSidebar()`, `openSidebar()`, `toggleSidebar()`. I have done this to enhance the main page visibility so the user can close the sidebar if they want for more space. Each of these functions use the `isSidebarHidden` reactive variable and the Nextcloud sidebar (down in the `template` section) reacts based on these variables using the `v-show="!isSidebarHidden"` directive. When the variable becomes `true`, Vue automatically hides the sidebar element from the page. Because the Nextcloud implicit styles force the main content page (`.app-content`) to have a fixed left margin to always leave space for the sidebar, even closing the sidebar would leave empty space there. To solve this, the functions add and remove the `dcti-hide-sidebar` CSS class which encapsulates the `.app-content` down in the `style` section. `toggleSidebar()` function toggles the sidebar by checking the value of the `isSidebarHidden` reactive variable. If the sidebar is hidden, it opens it by calling `openSidebar()`. If the sidebar is not hidden, it hides it by calling `hideSidebar()`.
 - `resetCalendarToToday()` gets the current date details and sets the calendar values to the current date. It assigns the date values to `selectedYear` and `selectedMonth`.
-- Below, there are multiple handler functions that are used by the custom events emitted by child components. In Vue, the child components communicate with the parent component using events. A parent component can listen for events emitted by a child component by using the `v-on` directive or the `@` shorthand (https://vuejs.org/guide/components/events). For example, `handleGoToView` below listens for the custom event `go-to-view` emitted by the `TimetableData` child component. When this event is emitted by `TimetableData`, the `handleGoToView` function is called in `App`. The function `handleGoToView(dataPayload)` responds to the event of successful data parsing and activity extraction in `TimetableData` and the user clicks on the "Next" button and also responds to the the user hitting the "Back" button in `DocumentDownload`. It sets the received extracted activities (`dataPayload`) to the reactive variable `extractedCourses`, resets the calendar to today's date using `resetCalendarToToday()`, assigns the `view` value to `activeTab` and opens the sidebar using `openSidebar()` (because the timetable upload process automatically closes it so the table from `TimetableData` has more space on the screen). `handleGoToDownload(dataPayload)` is called when the user presses the "Next" button from the calendar view and sets the `selectedMonth` and `selectedYear` values to the ones in the `dataPayload` (this payload is set in the `navigateToDownload()` function in `TimetablueView.vue`); it also sets the `activeTab` to `'download'` and makes sure the sidebar is open using `openSidebar()`. 
+- Below, there are multiple handler functions that are used by the custom events emitted by child components. In Vue, the child components communicate with the parent component using events. A parent component can listen for events emitted by a child component by using the `v-on` directive or the `@` shorthand (https://vuejs.org/guide/components/events). For example, `handleGoToView` below listens for the custom event `go-to-view` emitted by the `TimetableData` child component. When this event is emitted by `TimetableData`, the `handleGoToView` function is called in `App`. The function `handleGoToView(dataPayload)` responds to the event of successful data parsing and activity extraction in `TimetableData` and the user clicks on the "Next" button and also responds to the user hitting the "Back" button in `DocumentDownload`. It sets the received extracted activities (`dataPayload`) to the reactive variable `extractedCourses`, resets the calendar to today's date using `resetCalendarToToday()`, assigns the `view` value to `activeTab` and opens the sidebar using `openSidebar()` (because the timetable upload process automatically closes it so the table from `TimetableData` has more space on the screen). `handleGoToDownload(dataPayload)` is called when the user presses the "Next" button from the calendar view and sets the `selectedMonth` and `selectedYear` values to the ones in the `dataPayload` (this payload is set in the `navigateToDownload()` function in `TimetableView.vue`); it also sets the `activeTab` to `'download'` and makes sure the sidebar is open using `openSidebar()`. 
 - Example of event flow for pressing the "Next: Generate Documents" button in `TimetableView`:
 ```mermaid
 sequenceDiagram
@@ -303,7 +342,7 @@ sequenceDiagram
     App->>DD: Renders the download view<br/>passing the new props (:month, :year)
     DD-->>User: Displays download forms pre-filled with the selected month/year
 ```
-- The `handleGoToUpload()` function is called when the "Back" button is pressed in the the calendar view. It sets the `activeTab` to `'data'` and makes sure the sidebar is open using `openSidebar()`.
+- The `handleGoToUpload()` function is called when the "Back" button is pressed in the calendar view. It sets the `activeTab` to `'data'` and makes sure the sidebar is open using `openSidebar()`.
 
 - The **`<template>`** section in this file is where the HTML structure of the component is defined. It uses official Nextcloud Vue components from the `@nextcloud/vue` library to create a consistent UI across the application. It acts as a visual router by dynamically displaying the `NcAppNavigation` component (for the sidebar) and the `NcAppContent` component (for the main content area) which can display one of the three main pages:
 1.  **`TimetableData`** - Upload timetable data
@@ -439,17 +478,17 @@ const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upl
 - The **`<style>`** section contains basic CSS styling for the modal overlay and content, using Nextcloud's global CSS variables for colors and borders to ensure theme compatibility and integration.
 
 ### [src/components/TimetableData/ExtractedCoursesTable.vue](../src/components/TimetableData/ExtractedCoursesTable.vue)
-- This file represents the table where the extracted activities are displayed before being transferred to the calendar view and database. The user can add/delete/claim/edit activities through the UI of the table. They can also search and filter activities which only belongs to them.
+- This file represents the table where the extracted activities are displayed before being transferred to the calendar view and database. The user can add/delete/claim/edit activities through the UI of the table. They can also search and filter activities which only belong to them.
 - The **`<script>`** section contains the state variables and functions for editing and deleting activities, claiming activities (which marks them as belonging to the current user), adding new activities and updating the table when needed. It uses the following variables:
     - The component receives as props `coursesList` and `currentUser`.
-    - It emits the the `update:coursesList` event which is handled by the parent component (`TimetableData.vue`) and updates the `coursesList` variable in the parent component through two-way data binding.
+    - It emits the `update:coursesList` event which is handled by the parent component (`TimetableData.vue`) and updates the `coursesList` variable in the parent component through two-way data binding.
     - Internally, it uses the `internalCourses` computed variable which is a two-way computed property that wraps `props.coursesList` and synchronizes changes with the parent component. This is useful because it allows the component to directly modify the list locally without needing to emit an event for every single change, and the parent component is automatically notified through the computed property's setter.
     - `editingIndex`: retains the index of the activity that is currently being edited in the table
-    - `editForm`: an temporary object in which the modified activity data is stored until the user clicks "Save"; this prevents the app from updated the official list of activities on every key typed by the user
+    - `editForm`: a temporary object in which the modified activity data is stored until the user clicks "Save"; this prevents the app from updating the official list of activities on every key typed by the user
     - `newCourse`: retains the data introduced in the add form of a new activity (the last row in the table); it has default values
     - `showOnlyMyCourses`: boolean variable tied to a checkbox to show only the activities where the assigned `staff` of the activity matches the `currentUser` prop.
     - `searchQuery`: string variable that is used to search for specific activities in the table.
-    - `filteredCoursesList`: computed variable that filters the list of activities using the the function `isMyCourse()` which checks if the name of the staff of the course matches the name of the currently logged in Nextcloud user and using the `searchQuery` variable to filter the list based on the search query using `course.property.includes(searchQuery.value)` for each of the properties of the activity.
+    - `filteredCoursesList`: computed variable that filters the list of activities using the function `isMyCourse()` which checks if the name of the staff of the course matches the name of the currently logged in Nextcloud user and using the `searchQuery` variable to filter the list based on the search query using `course.property.includes(searchQuery.value)` for each of the properties of the activity.
 - `getOriginalIndex(fileredIndex: number)` finds the original index of an activity from `filteredCoursesList` in `internalCourses` (the original list of activities).
 - `parseHour(timeString?: string)` is a helper function that parses a "HH:MM" time string and returns the hour as an integer (e.g. "08:00" -> 8).
 - `checkOverlap(day: string, startHour: number, endHour: number, excludeIndex: number = -1)` checks if the start hour and end hour of an activity on the same day overlap when the user clicks on "Claim", because two activities cannot be done at the same time in the timekeeping documents. It first filters the activities of the current user using `isMyCourse()` and then iterates through this list and if it finds an activity that is on the same day and the start hour and end hour of this activity overlap with the start hour and end hour of the activity that the user is trying to claim, it returns `true` (`startHour < cEnd && endHour > cStart`), else it returns `false`.
@@ -457,10 +496,10 @@ const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upl
 - `deleteCourse(index: number)`: deletes the activity at the specified index by finding the original index of the activity to delete from the filtered list and then removing it by creating an `updated` version of `internalCourses` (every time `internalCourses` is modified, `coursesList` in the `TimetableData` parent component is modified too because of the two-way binding).
 - `startEdit(index: number)` and `cancelEdit()`: are used to toggle the edit mode for activities. `startEdit()` sets the `editingIndex` to the index of the activity that is being edited and copies the activity's data to `editForm`. `cancelEdit()` resets the `editingIndex` to `null` and clears the `editForm`.
 - `saveEdit()`: is used to save the edited activity when the user clicks "Save". It first checks if the original activity that was being edited still exists and then checks that the selected `start_time` is before `end_time` then updates the activity list similarly to `deleteCourse()`.
-- `addCourse()`: validates the new activity data from `newCourse` and updates the `internalCourses` activity list by adding the new activity. It also resets the `newCourse` variable with the predefined values for the add form.
-- `claimCourse(course: Course, index: number)` is used then the user clicks "Claim" on an activity. It first checks for time conflicts with the other claimed activities of the user using `checkOverlap()` and if there are no conflicts it updates the activity list `internalCourses` by adding the course to the list of courses claimed by the current user.
+- `addCourse()`: Validates the new activity data from `newCourse` and updates the `internalCourses` activity list by adding the new activity. It also resets the `newCourse` variable with the predefined values for the add form.
+- `claimCourse(course: Course, index: number)` is used when the user clicks "Claim" on an activity. It first checks for time conflicts with the other claimed activities of the user using `checkOverlap()` and if there are no conflicts it updates the activity list `internalCourses` by adding the course to the list of courses claimed by the current user.
 - The **`<template>`** section of the file contains the containers `<div :class="$style.coursesContainer">` of the table including:
-    - `<div :class="$style.tableHeader">` contains the header of the table which inludes:
+    - `<div :class="$style.tableHeader">` contains the header of the table which includes:
         - `<div :class="$style.headerTextContent">` that contains additional instructions and info for the user about how the table is used
         - `<div :class="$style.headerActions">` that contains the search bar (`<input type="text" v-model="searchQuery" :placeholder="..." ... />`) which is used to search for specific activities in the table and a checkbox (`<input type="checkbox" v-model="showOnlyMyCourses" ... />`) which is used to filter the list to show only the activities of the current user; `v-model` is used for two-way data binding here, so whenever the user types in the search bar or clicks the checkbox, the corresponding variable `searchQuery` or `showOnlyMyCourses` is updated automatically
     - `<div :class="$style.tableWrapper">` contains the activity table (`<table>`) header:
@@ -478,7 +517,7 @@ const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upl
                 </tr>
             </thead>
         ```
-        - It also contains the body (`<tbody>`) of the table which is where the activities are displayed. Each row is rendered dynamically by iterating through the `filteredCoursesList` activity list using the `v-for` directive. Each row uses a conditional `v-if` that tells it to render either the edit form of an activity (`editingIndex === getOriginalIndex(index)`) or the standard display of an activity (`editingIndex !== getOriginalIndex(index)`). When in editing mode, each cell in the row of the table that is being edited contains input that is binded using `v-model` with the `editForm` variable along with the "Save" and "Cancel" buttons, each with their own events if needed.
+        - It also contains the body (`<tbody>`) of the table which is where the activities are displayed. Each row is rendered dynamically by iterating through the `filteredCoursesList` activity list using the `v-for` directive. Each row uses a conditional `v-if` that tells it to render either the edit form of an activity (`editingIndex === getOriginalIndex(index)`) or the standard display of an activity (`editingIndex !== getOriginalIndex(index)`). When in editing mode, each cell in the row of the table that is being edited contains input that is bound using `v-model` with the `editForm` variable along with the "Save" and "Cancel" buttons, each with their own events if needed.
         - Example of cell of a row while it is being edited (this one is for the day of the activity):
         ```html
         <td>
@@ -494,8 +533,8 @@ const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upl
             <button type="button" @click="cancelEdit" class="button" title="Cancel">Cancel</button>
         </td>
         ```
-        - If the the row is not in the editing mode ( `editingIndex !== getOriginalIndex(index)` ), the row is rendered, displaying in each cell the extracted activity data (` <td :title="course.activity">{{ course.activity }}</td>`, ..., `<td>{{ course.duration_hours }}</td>`) along with the "Edit" button (which triggers the edit mode `@click="startEdit(index)"`), "Claim" button (if the course is not claimed already by the current user) and the "Delete" button (which triggers deletion of activity from the table `@click="deleteCourse(index)"`).
-        - The last row of the table is always the add row where the user can add a new activity to the table. It contains empty `<input>` fields similar to the edit form and an "Add Course" button (`@click="addCourse"`) which adds the new activity to the list. The temporary data from the `<input>` fields is stored in the `newCourse` variable which is added to `internalCourses` when the user clicks the "Add Course" button, in the `addCourse()` function.
+        - If the row is not in the editing mode ( `editingIndex !== getOriginalIndex(index)` ), the row is rendered, displaying in each cell the extracted activity data (` <td :title="course.activity">{{ course.activity }}</td>`, ..., `<td>{{ course.duration_hours }}</td>`) along with the "Edit" button (which triggers the edit mode `@click="startEdit(index)"`), "Claim" button (if the course is not claimed already by the current user) and the "Delete" button (which triggers deletion of the activity from the table `@click="deleteCourse(index)"`).
+        - The last row of the table is always the "add" row where the user can add a new activity to the table. It contains empty `<input>` fields similar to the edit form and an "Add Course" button (`@click="addCourse"`) which adds the new activity to the list. The temporary data from the `<input>` fields is stored in the `newCourse` variable which is added to `internalCourses` when the user clicks the "Add Course" button, in the `addCourse()` function.
 - The **`<style>`** section of this file contains the CSS styles for the table. It uses CSS Modules, meaning that classes are accessed securely through `:class="$style.className"` and are not globally scoped (the styles will only apply to the elements within this component). It is structured as follows:
     - `.coursesContainer` handles the main container styling.
     - `.tableWrapper` manages the adaptive and scrollable layout of the table, allowing vertical and horizontal scroll fallback (`max-height: 400px`, `overflow: auto`).
@@ -620,23 +659,23 @@ import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // h
     } = useCalendarState()
     ```
     - `localCourses`: the main reactive array containing all the activities saved in the database
-    - `isImpoeting`, `isSavingActivity`: boolean flags used to block the buttons from the UI and show a loader during `async` operations
+    - `isImporting`, `isSavingActivity`: boolean flags used to block the buttons from the UI and show a loader during `async` operations
     - `showAddModal`, `showEditScopeModal`: boolean flags used to show/hide the add/edit modals (`NewModal` and `EditScopeModal`)
     - `editingCourse`: stores the object of the currently edited activity when the user clicks on it or it moves it in the calendar
-    - `selectedEditScope`: stores the current editing scope (`'current'` for current week and `'all'` for recurrrent editing in all of the weeks)
+    - `selectedEditScope`: stores the current editing scope (`'current'` for current week and `'all'` for recurrent editing in all weeks)
     - `isFromDragOrResize`: boolean flag used to track if the edit operation was initiated from a drag or resize operation and not from the edit modal
     - `newActivity`: reactive `Course` object used to store the data of the new activity that the user wants to add to the calendar; it is initialized with empty values and populated when the user interacts with the `NewModal` component or `EditScopeModal` component.
-    - The calendar view also uses the `useActivityInteraction` composable described above for drag and drop opperations of the activity cards and for resizing them:
+    - The calendar view also uses the `useActivityInteraction` composable described above for drag and drop operations of the activity cards and for resizing them.
      ```ts
      // activity card drag, drop, and resize logic composable
     const {
         onDragStart, // called when a drag operation starts
         onDrop, // called when a drop operation ends
         handleDragEnd, // called when a drag operation ends
-        handleCourseClick, // called when a activity is clicked
+        handleCourseClick, // called when an activity is clicked
         initResize // called when a resize operation starts
     } = useActivityInteraction({
-        checkOverlap: (day, startHour, endHour, excludeCourse) => checkOverlap(day, startHour, endHour, excludeCourse), // used to check for overlapping activities, both in the same week and across weeks when applying changes to all weeks
+        checkOverlap: (day, startHour, endHour, excludeCourse) => checkOverlap(day, startHour, endHour, excludeCourse), // used to check for overlapping activities both in the same week and across weeks when applying changes to all weeks
         triggerEditScope: (course) => { // called when an edit operation is triggered for an existing activity
             editingCourse.value = course // setting the course to edit
             newActivity.value = { ...course } // copying the course to edit to the new activity
@@ -646,13 +685,13 @@ import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // h
     })
     ```
     - `currentWeekCoursesMap`: is an efficient way on looking up the activities in the calendar. It filters the existing activities in `localCourses` based on the current week `currentWeekKey` (calculated using `getWeekKey()`) and builds a `Map` object with the key format `'${day}_${startTime}'`. This allows for quick lookups of activities when rendering the calendar grid, as it avoids iterating through the entire `localCourses` array for each cell, reducing the complexity from `O(N)` to `O(1)`. So basically, it retains the same characteristics of `localCourses` but optimized for the current week view to avoid looking up `localCourses` only when the user switches the week or when the user adds, deletes or imports activities.
-    - `hasOverlapAcrossWeeksWhenApplyingToAll(): boolean` is used for cheking checks if the extansion of an activity (or editing it) using "All weeks" option overlaps with activities already saved at that date. It recursivelt searches in all the valid months and weeks ignoring instances of the same activity.
+    - `hasOverlapAcrossWeeksWhenApplyingToAll(): boolean` is used to check if the extension of an activity (or editing it) using "All weeks" option overlaps with activities already saved at that date. It recursively searches in all the valid months and weeks ignoring instances of the same activity.
         - It starts by extracting the target day in which the activity is edited from `newActivity` or `editingCourse`. 
         - When selecting "All weeks" option the span of years where the activity is being modified is `currentYear.value - 1`, `currentYear`, `currentYear.value + 1` where `currentYear` is the selected year in the calendar.
         - The function builds the `targetWeeks` set based on the previous span of years, meaning it extracts all the weeks for each month using utility functions from `dateUtils.ts`: `getWeeksForMonth()`, `isValidTargetDay()`, `getWeekKey()`. 
-        - It then builds up a set of the ids of the activities we want to exclude from the overlapping check, becasue we don't care about the sibling activities or the current activity that is being edited. The activity that is being edited is identified using the `editingCourse` variable and its siblings will be identified using its `parent_activity_id` because all recurring activities of the same series hare the same parent activity id, same id (same as edited activity) or the same fields (same as edited activity).
-        - The helper `isSiblling` helps to identify siblings of the currently edited activity based on the conditiions described above.
-        - Then, the function goes through the the `localCourses` list and cheks if there is an overlap in any of the target weeks by omitting sibling activities, activities from different days, activities from different weeks; for activities for the current edited activity day and week it finally checks if the start time and end time overlaps with any other activities in that day and week.
+        - It then builds up a set of the ids of the activities we want to exclude from the overlap check because we don't care about the sibling activities or the current activity that is being edited. The activity that is being edited is identified using the `editingCourse` variable and its siblings will be identified using its `parent_activity_id` because all recurring activities of the same series share the same parent activity id, same id (same as edited activity) or the same fields (same as edited activity).
+        - The helper `isSibling` helps to identify siblings of the currently edited activity based on the conditions described above.
+        - Then, the function goes through the the `localCourses` list and checks if there is an overlap in any of the target weeks by omitting sibling activities, activities from different days, activities from different weeks; for activities for the current edited activity day and week it finally checks if the start time and end time overlaps with any other activities in that day and week.
     - `fetchCoursesFromDB()` fetches all the activities from the database using a `GET` request through `axios`, through route `/apps/dctistafftimekeepingapp/activities`. It assigns them to `localCourses` and handles errors.
     - `getCourseAtSlot(day: string, time: string)` gets the course at the given day and time slot using the discussed above `currentWeekCoursesMap`.
     - `openAddModal(day: string, time: string)` is called when the user clicks an empty cell in the calendar. It automatically calcultates the end time and start time of the slot, resets the scope of modification to "Current week only" and opens the `NewModal` for adding a new activity. It also resets the `newActivity` ref with the calculated start time and end time. If the slot already contains an activity it redirects to `openEditModal()` (this function is not triggered when the user clicks on the "Add Activity" button, in that case, `openGenericAddModal()` will be triggered).
@@ -677,7 +716,7 @@ import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // h
         - Using `skippedCount` a toast is shown to let the user know that some activities were skipped due to overlapping/duplicates.
         - The `coursesImported` event is emitted for the parent component to no longer cache the extracted activities.
     - `openGenericAddModal()` is used to open the normal Add modal that is used when the user adds a fresh new activity. It fills the `newActivity` state with default fields and sets `editingCourse` to `null` (to let the template know that we are not in edit mode) and sets the `showAddModal` to `true` to show the modal.
-    `onCourseClicj(course: Course)` handles the click event on the calendar grid using the helper `handleCourseClick()` from `useActivityInteraction` with the parameter `openEditModal` as callback function.
+    `onCourseClick(course: Course)` handles the click event on the calendar grid using the helper `handleCourseClick()` from `useActivityInteraction` with the parameter `openEditModal` as callback function.
     - `resetCalendar()` is called when the user clicks on the "Reset" button and makes a `DELETE` request to the backend on the route `/apps/dctistafftimekeepingapp/activities/delete-all` which deletes all the activities from the database.
     - `navigateToDownload()` and `navigateToUpload()` are used to emit the `'goToDownload'` event and `'goToUpload'` event, respectively.
 - The **`<template>`** section of this file includes the entire main layout of the page consisting of the following child components:
@@ -688,7 +727,7 @@ import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // h
     - Lastly, the template contains the overlay window which is active only when `isImporting` is `true` to show the loading screen when importing the activities from the previous step, as it can take a few seconds until the database is updated and the calendar view renders the activity cards.
 - The **`<style>`** section contains basic styling for the modals and the calendar container.
 
-### [src/components/CalendarHeader.vue](../src/components/TimetableView/CalendarHeader.vue)
+### [src/components/TimetableView/CalendarHeader.vue](../src/components/TimetableView/CalendarHeader.vue)
 - This component is responsible for rendering the header of the calendar. It displays the month and year dropdown menus, the week selector, the week navigation buttons (left and right arrows) and the "Reset" button.
 - It receives the following `props` from the parent `TimetableView` component:
 ```ts
@@ -717,9 +756,9 @@ const emit = defineEmits([
 ])
 ```
 - The **`<template>`** section of this file is split into two individual rows:
-    - The top row (first `<div>`) contains the title and butttons for actions:
+    - The top row (first `<div>`) contains the title and buttons for actions:
         - The left part (`<div :class="$style.header">`) displays the title of the section, current logged in user and an info message about how to use the calendar view
-        - The right part (`<div :class="$style.headerActions">`) contains natively styled Nextcloud buttons for "Reset" (which emmits the `'resetCalendar'` event), "Add Activity" (which emits the `'openAddModal'` event), "Back" (which emmits the `'goToUpload'` event) and "Next" (which emmits the `'goToDownload'` event).
+        - The right part (`<div :class="$style.headerActions">`) contains natively styled Nextcloud buttons for "Reset" (which emits the `'resetCalendar'` event), "Add Activity" (which emits the `'openAddModal'` event), "Back" (which emits the `'goToUpload'` event) and "Next" (which emits the `'goToDownload'` event).
     - The bottom row (second ` <div :class="$style.periodBar">`) contains the dropdown menu for the month and year and the week selector:
         - Every dropdown selector uses the value transmitted through the props (ex. `:value="currentMonth"`) and listens for changes through `@change`, emitting the chosen option event to the parent component (ex. `$emit('changeMonth', $event)`).
         - The navigation buttons are used for switching between weeks and each know when to disable themselves via props (ex. `:disabled="safeSelectedWeekIndex === 0"`).
@@ -732,7 +771,7 @@ const emit = defineEmits([
             ```
 - The **`<style>`** section uses a flexible layout (`display: flex`) with edge alignment, ensuring a clean appearance and full adaptability to various screen sizes. The integration of colors and rounded borders is done using native Nextcloud CSS variables (`--color-border`, `--color-background-dark`, etc.), maintaining a visual theme that is natively integrated with the Nextcloud system.
 
-### [src/components/CalendarGrid.vue](../src/components/TimetableView/CalendarGrid.vue)
+### [src/components/TimetableView/CalendarGrid.vue](../src/components/TimetableView/CalendarGrid.vue)
 - This is the component responsible for the rendering of the calendar table grid and for listening for all the events related to the user interaction with the calendar grid. It is a child component of `TimetableView` and it receives the following `props` from it:
 ```ts
 const props = defineProps<{
@@ -790,7 +829,7 @@ const emit = defineEmits([
             ```html
             <span :class="$style.deleteBtn" @click.stop="$emit('courseDelete', course, $event)">✖</span>
             ```
-            - The button vecomes visible when hovering the mouse above the card. 
+            - The button becomes visible when hovering the mouse above the card. 
             - The upper and lower resize handler bars:
             ```html
             <div
@@ -880,7 +919,7 @@ graph TD
     end
 ```
 
-### [src/components/NewModal.vue](../src/components/TimetableView/NewModal.vue)
+### [src/components/TimetableView/NewModal.vue](../src/components/TimetableView/NewModal.vue)
 - This is a modal used to add or edit an activity in the calendar.
 - The **`<script>`** section consists of the following elements:
     - The `props` declared here are:
@@ -912,8 +951,8 @@ graph TD
     - CSS Modules (`<style module>`): All CSS classes are scoped and accessed in the template via `$style.className`. This prevents style collisions with other components.
     - Nextcloud CSS Variables: Core colors and styles (such as `var(--color-main-background)`, `var(--color-primary)`, and `var(--color-border)`) are inherited from the Nextcloud theme to ensure a native visual integration with the rest of the platform.
 
-### [src/components/EditScopeModal.vue](../src/components/TimetableView/EditScopeModal.vue)
-- This is a modal used to select the scope of an edit or deletion operation on activities (when an activity is moveed with drag-and-drop or resized, edited/deleted).
+### [src/components/TimetableView/EditScopeModal.vue](../src/components/TimetableView/EditScopeModal.vue)
+- This is a modal used to select the scope of an edit or deletion operation on activities (when an activity is moved with drag-and-drop or resized, edited/deleted).
 - The **`<script>`** section consists of the following elements:
     - The `props` declared here are:
         ```ts
@@ -950,4 +989,128 @@ graph TD
     - `:class="$style.className"` ensures localized styles are scoped and unique to this component.
     - The `.scopeChoices` class uses Flexbox with `flex-wrap: wrap` and buttons that have `flex: 1` and a minimum width of `180px`. This allows buttons to sit side-by-side on larger screens and stack vertically on narrow screens.
     - Inherits the native Nextcloud look and feel by utilizing global CSS variables like `var(--color-main-background)`.
+
+## [src/views/DocumentDownload.vue](../src/views/DocumentDownload.vue)
+This is the third main component which represents the view of the app where the users can customize and download their timekeeping documents based on the previous calendar.
+- The **`<script>`** section consists of the following imports of the child components, used to display the different sections of the view:
+    ```typescript
+    import DocumentSettings from '../components/DocumentDownload/DocumentSettings.vue' // import the DocumentSettings component, it handles the selection of the user, month, year, academic rank and CRT number
+
+    import LeavePeriods from '../components/DocumentDownload/LeavePeriods.vue' // import the LeavePeriods component, it handles the selection of leave periods
+
+    import DocumentDownloadHeader from '../components/DocumentDownload/DocumentDownloadHeader.vue' // import the DocumentDownloadHeader component, it handles the header of the page
+
+    import DocumentDownloadCards from '../components/DocumentDownload/DocumentDownloadCards.vue' // import the DocumentDownloadCards component, it handles the download cards
+
+    import DocumentObservations from '../components/DocumentDownload/DocumentObservations.vue' // import the DocumentObservations component, it handles the observations
+
+    import AppFooter from '../components/DocumentDownload/AppFooter.vue' // import the AppFooter component, it handles the footer of the page
+    ```
+    - Also, the following `props` are declared which arrive from the parent `App.vue` component:
+        - `user`: The username of the user
+        - `month`: The selected month of the year (the same one from the calendar view)
+        - `year`: The selected year of the month (the same one from the calendar view)
+    - This parent component also emits the `goToView` event when the user clicks on the "Back" button, which navigates them back to the calendar view.
+    - The following refs are declared in this component:
+        - `selectedMonth` and `selectedYear` are initialized from the values received from the `props` and keep track of the month and year for which the document is being generated; they are in `watch` blocks because the user can go back to the calendar view anytime and change the selected values, not only from the current view
+        - `documentUserName` keeps track of the name that the user wants to put on the document, being in a `watch` block, updated whenever the `props.user` changes
+        - `rankOptions` is an array of objects that holds the rank options for the user (they can select `'Other... (Altul...)'` and the app will input them to write a custom rank)
+        - `selectedRank` and `customRank` are used to keep track of the selected rank and custom rank (if any)
+        - `finalRank` holds the final rank that is sent to the generation and downloading of the documents (if "Other" has been selected for the rank, it uses the manually typed text in `customRank`)
+        - `crtNumber` keeps track of the CRT number of the document
+        - `leavePeriods` is an array of objects that keeps track of the leave periods of the user
+        - `observations` is a string that keeps track of the observations that the user wants to add to the document
+        - `monthNames` and `monthOptions` are used to display the month names in the document
+        - `yearOptions` computes a list of years for the user to generate the documents from. The list includes the current year and 5 years before and after.
+        - `obervations` is a list of strings where the user can input any text for the observations section of each of the timekeeping documents.
+        - `leavePeriods` is a list of `{ start: '', end: '' }` objects which represents the leave periods that are displayed in the monthly timesheet docuemnts.
+    - `downloadAnnex()` function sends the parameters `month`, `year`, `userName`, `academicRank` and `crtNumber` through URL. Those parameters are built into the URL using `URLSearchParams` and `.append`. It filters out uncompleted `observations` and appends them to the URL parameters if any were completed by the user. It then generates the URL for the download request and redirects the browser using `window.location.href = downloadUrl` which triggers the download of the Excel file because the route is `generateUrl('/apps/dctistafftimekeepingapp/download/annex') + '?' + params.toString()`
+    - `downloadMonthlyTimesheet()` works exactly the same but it also filters out the uncompleted `leavePeriods` and uses the `leavePeriods` and `observations` (if any) as `query` parameters in the URL. The download is triggered using the route `generateUrl('/apps/dctistafftimekeepingapp/download/monthly-timesheet') + '?' + params.toString()`.
+    - `navigateToView()` emits the `"goToView"` event when the user presses the "Back" button.
+- The **`<template>`** section consists of the child components which create the whole view. Each of them have their respective one-way (`:`) and two-way (`v-model`) bindings to the parent component's data. The order in which they are rendered is:
+    - `<DocumentDownloadHeader>`: The header of the document download page.
+    - `<DocumentDownloadCards>`: The download cards for triggering the annex and monthly timesheet downloads.
+    - `<DocumentSettings>`: The settings form for modifying username, academic rank, month, year, and CRT number.
+    - `<LeavePeriods>`: The form to add/edit leave periods.
+    - `<DocumentObservations>`: The component to input document observations.
+    - `<AppFooter>`: The page footer.
+- The **`<style>`** section uses CSS modules and Nextcloud integration:
+    - The `.downloadContainer` class styles the main wrapper of the download view.
+
+### [src/components/DocumentDownload/DocumentDownloadHeader.vue](../src/components/DocumentDownload/DocumentDownloadHeader.vue)
+- This is the header of the document download page. It displays the title of the page, the currently logged-in user and a back button.
+- The **`<script>`** section consists of the following props and events:
+    - `user`: The username of the user received from the parent component
+    - `emit`: The `goToView` event when the user presses the "Back" button
+- The **`<template>`** section consists of the following elements:
+    - `<h2>`: The title of the page
+    - `<p>`: The username of the user (`<p>User: <strong>{{ props.user }}</strong></p>`)
+    - `<p>`: Informational text
+    - `<button>`: The back button that emits the `'navigateBack'` event when clicked
+- The **`<style>`** section uses CSS modules and Nextcloud integration:
+    - The `.header` class styles the header of the download view.
+
+### [src/components/DocumentDownload/DocumentDownloadCards.vue](../src/components/DocumentDownload/DocumentDownloadCards.vue)
+- This component is used to display the download cards for the document download page.
+- The **`<script>`** section consists of the following events:
+    - `downloadAnnex`: Emitted when the "Timesheet Annex" card download button is clicked.
+    - `downloadMonthlyTimesheet`: Emitted when the "Monthly Timesheet" card download button is clicked.
+- The **`<template>`** section consists of the following elements:
+    - `.cardsWrapper`: The flex container for the cards.
+    - `.docCard`: The individual card container for each document type, displaying an icon, title, description, and a download button.
+- The **`<style>`** section uses CSS modules:
+    - The `.cardsWrapper` class styles the container with flexbox, wrapping, and spacing.
+    - The `.docCard` class styles the card design, matching Nextcloud variables (such as border, border-radius, background-color, padding, etc.).
+    - The `.docIcon` class styles the document icon.
+
+### [src/components/DocumentDownload/DocumentSettings.vue](../src/components/DocumentDownload/DocumentSettings.vue)
+- This component is used to manage the settings of the generated document, handling inputs for the user's name, academic rank, custom rank (if applicable), CRT number, month, and year.
+- The **`<script>`** section uses Vue's `<script setup>` with TypeScript:
+    - It defines `props` to receive current document configuration values (like `documentUserName`, `selectedRank`, `customRank`, `crtNumber`, `selectedMonth`, and `selectedYear`) along with options arrays for select fields.
+    - It defines `emits` with `update:` prefixes (`update:documentUserName`, etc.) to support two-way bindings.
+    - It establishes two-way computed properties (`internalUserName`, `internalSelectedRank`, `internalCustomRank`, `internalCrtNumber`, `internalSelectedMonth`, and `internalSelectedYear`) to intercept read and write operations, automatically emitting updates to the parent component.
+- The **`<template>`** section structures the settings form in a flex layout:
+    - Provides text input fields for the name on the document and CRT number.
+    - Displays a dropdown select for the academic rank. If `'other'` is chosen, a text input for a custom academic rank is conditionally rendered via `v-if`.
+    - Offers dropdown selectors for month and year options.
+- The **`<style>`** section defines modular classes using CSS Modules:
+    - `.settingsSection` creates a styled container card matching Nextcloud border and background colors.
+    - `.settingsFlex` manages the layout with a wrapping flex grid and constant spacing (`gap: 24px`).
+    - `.periodGroup` stacks input fields and their labels vertically.
+    - `.periodLabel` styles label tags with bold text.
+    - `.periodInput` applies customized input styles that adapt to Nextcloud's active theme and dark mode settings.
+
+### [src/components/DocumentDownload/LeavePeriods.vue](../src/components/DocumentDownload/LeavePeriods.vue)
+- This component is used to manage the leave periods of the user, allowing them to dynamically add or delete leave start and end dates.
+- The **`<script>`** section uses Vue's `<script setup>` with TypeScript:
+    - It defines `props` to receive the array of leave periods (`leavePeriods`).
+    - It defines `emits` to propagate updates to the `leavePeriods` property.
+    - It creates the `internalLeavePeriods` two-way computed property to synchronize updates with the parent.
+    - It provides functions `addLeavePeriod()` and `removeLeavePeriod(index)` to append or delete entries from the leave periods list.
+- The **`<template>`** section loops through the leave periods, rendering inputs for start and end dates along with a delete button for each period, and a button to add a new period.
+- The **`<style>`** section uses CSS Modules:
+    - The `.settingsSection` class styles the container box.
+    - The `.periodInput` class styles the date inputs.
+    - The `.leaveItem` class defines a flex row configuration for date inputs and the delete button.
+
+### [src/components/DocumentDownload/DocumentObservations.vue](../src/components/DocumentDownload/DocumentObservations.vue)
+- This component is used to write additional observations that will appear at the bottom of the generated annex.
+- The **`<script>`** section uses Vue's `<script setup>` with TypeScript:
+    - It defines `props` to receive the list of observations (`observations`).
+    - It defines `emits` to update the observations list.
+    - It creates the `internalObservations` two-way computed property for binding.
+    - It defines `addObservation()`, `removeObservation(index)`, and `updateObservation(index, event)` to manage list items.
+- The **`<template>`** section loops through the observations list, rendering text inputs with individual delete buttons, and a button to add a new observation.
+- The **`<style>`** section uses CSS Modules:
+    - The `.observationsSection` class styles the container card.
+    - The `.observationItem` class sets up a flex container with a gap.
+    - The `.observationItem input` class styles the text input fields.
+
+### [src/components/DocumentDownload/AppFooter.vue](../src/components/DocumentDownload/AppFooter.vue)
+- This component is used to display developer credits and contact information at the bottom of the page.
+- The **`<script>`** section is a placeholder `<script setup>` block with no local variables or logic.
+- The **`<template>`** section renders the author's name, email link, and repository links for GitHub and GitLab.
+- The **`<style>`** section uses CSS Modules:
+    - The `.footerCredits` class centers the text, sets size, and manages padding and spacing at the page bottom.
+    - The `.footerCredits a` class styles links with custom hover decorations.
 
