@@ -7,20 +7,30 @@ import { formatHour } from '../../utils/activityUtils'
 import { getActivityTypeLabel, activityColors } from '../../constants/activities'
 import type { Course } from '../../utils/activityUtils'
 
-const props = defineProps<{
-    calendarDays: Array<any> // array of objects representing the days of the week
-    timeSlots: string[] // array of strings representing the time slots
-    getCourseAtSlot: (day: string, time: string) => Course | undefined // function that returns the course at a given day and time
+interface CalendarDay {
+	key: string
+	name: string
+	dateLabel: string
+	fullDateLabel: string
+	isCurrentMonth: boolean
+	isHoliday: boolean
+	isValid: boolean
+}
+
+defineProps<{
+	calendarDays: CalendarDay[] // array of objects representing the days of the week
+	timeSlots: string[] // array of strings representing the time slots
+	getCourseAtSlot: (day: string, time: string) => Course | undefined // function that returns the course at a given day and time
 }>()
 
 const emit = defineEmits([
-    'openAddModal', // emitted when a cell is clicked to open the add modal
-    'courseClick', // emitted when a course card is clicked
-    'courseDelete', // emitted when a course card is deleted
-    'dragStart', // emitted when a course card is dragged
-    'dragEnd', // emitted when a course card is dropped
-    'drop', // emitted when a course card is dropped
-    'resizeStart' // emitted when a course card is resized
+	'openAddModal', // emitted when a cell is clicked to open the add modal
+	'courseClick', // emitted when a course card is clicked
+	'courseDelete', // emitted when a course card is deleted
+	'dragStart', // emitted when a course card is dragged
+	'dragEnd', // emitted when a course card is dropped
+	'drop', // emitted when a course card is dropped
+	'resizeStart', // emitted when a course card is resized
 ])
 
 const hoveredCell = ref<string | null>(null) // keeps track of the cell the mouse is hovered over (day + hour)
@@ -28,26 +38,26 @@ const hoveredCell = ref<string | null>(null) // keeps track of the cell the mous
 /**
  * Calculates the style of the course card based on the course data.
  * @param course The course to calculate the style for.
- * @returns An object containing the style of the course card.
+ * @return An object containing the style of the course card.
  */
 function getCardStyle(course: Course) {
-    const duration = course.duration_hours || 1 // default duration is 1 hour
+	const duration = course.duration_hours || 1 // default duration is 1 hour
 
-    // get the colors for the activity type, default to gray if not found
-    const colors = activityColors[course.type] || { bg: '#55555522', border: '#555555' }
+	// get the colors for the activity type, default to gray if not found
+	const colors = activityColors[course.type] || { bg: '#55555522', border: '#555555' }
 
-    // return the style of the course card
-    return {
-        position: 'absolute' as const, // set the position of the course card
-        top: '0', // set the top position of the course card
-        left: '0', // set the left position of the course card
-        right: '0', // set the right position of the course card
-        height: `calc(${duration * 100}% + ${duration - 1}px)`, // calc the height of the course card based on the duration
-        zIndex: 10, // set the z-index of the course card
-        boxSizing: 'border-box' as const, // ensure the border is included in the height
-        backgroundColor: colors.bg, // set the background color of the course card
-        borderLeft: `4px solid ${colors.border}`, // set the border color of the course card
-    }
+	// return the style of the course card
+	return {
+		position: 'absolute' as const, // set the position of the course card
+		top: '0', // set the top position of the course card
+		left: '0', // set the left position of the course card
+		right: '0', // set the right position of the course card
+		height: `calc(${duration * 100}% + ${duration - 1}px)`, // calc the height of the course card based on the duration
+		zIndex: 10, // set the z-index of the course card
+		boxSizing: 'border-box' as const, // ensure the border is included in the height
+		backgroundColor: colors.bg, // set the background color of the course card
+		borderLeft: `4px solid ${colors.border}`, // set the border color of the course card
+	}
 }
 
 /**
@@ -56,7 +66,7 @@ function getCardStyle(course: Course) {
  * @param course The course being dragged.
  */
 function onDragStart(event: DragEvent, course: Course) {
-    emit('dragStart', event, course)
+	emit('dragStart', event, course)
 }
 
 /**
@@ -66,83 +76,82 @@ function onDragStart(event: DragEvent, course: Course) {
  * @param time The time of the cell where the course is dropped.
  */
 function onDrop(event: DragEvent, dayKey: string, time: string) {
-    emit('drop', event, dayKey, time)
+	emit('drop', event, dayKey, time)
 }
 </script>
 
 <template>
-    <!-- main wrapper container for the calendar grid -->
-    <div :class="$style.gridWrapper">
-        <table :class="$style.calendarTable">
-            <thead>
-                <tr>
-                    <th :class="$style.timeColumn">Hour \ Day</th>
-                    <!-- header columns representing each day of the current week -->
-                    <th v-for="day in calendarDays" :key="day.key" :class="$style.dayColumn">
-                        <div>{{ day.name }}</div>
-                        <div :class="$style.dayDate">
-                            {{ day.dateLabel }}
-                            <!-- holiday label displayed if the day is a public holiday -->
-                            <span v-if="day.isHoliday" style="color: var(--color-error, #e9322d); font-size: 10px; display: block;">(Holiday)</span>
-                        </div>
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <!-- loop through all hourly time slots in the calendar -->
-                <tr v-for="time in timeSlots" :key="time">
-                    <td :class="$style.timeLabel">{{ time }}</td>
-                    <!-- cell representing the intersection of a specific day and hour slot -->
-                    <td 
-                        v-for="day in calendarDays" 
-                        :key="day.key" 
-                        :class="[$style.calendarCell, hoveredCell === day.key + time && day.isValid ? $style.calendarCellHovered : '', !day.isValid ? $style.disabledCell : '']"
-                        @click="day.isValid ? $emit('openAddModal', day.key, time) : null"
-                        @mouseenter="day.isValid ? (hoveredCell = day.key + time) : null"
-                        @mouseleave="hoveredCell = null"
-                        @dragenter.prevent="day.isValid ? (hoveredCell = day.key + time) : null"
-                        @dragover.prevent
-                        @drop="day.isValid ? onDrop($event, day.key, time) : null; hoveredCell = null"
-                    >
-        
-                         <!-- lookup and render any activity card scheduled for this time slot -->
-                         <template v-for="course in [getCourseAtSlot(day.key, time)]" :key="day.key + time + 'wrapper'">
-                             <div 
-                                v-if="course && day.isValid" 
-                                :class="$style.courseCard"
-                                :style="getCardStyle(course)"
-                                draggable="true"
-                                @mouseenter="hoveredCell = day.key + time"
-                                @dragstart="onDragStart($event, course); hoveredCell = null"
-                                @dragend="$emit('dragEnd')"
-                                @click.stop="$emit('courseClick', course)"
-                                >
-                                <!-- top edge handler to resize activity starting hour -->
-                                <div
-                                    :class="$style.resizeHandleTop"
-                                    @mousedown.prevent.stop="$emit('resizeStart', course, $event, 'top')"
-                                ></div>
-                                <!-- delete button visible only when hovering over the card -->
-                                <span :class="$style.deleteBtn" @click.stop="$emit('courseDelete', course, $event)">✖</span>
-                                <strong>{{ course.activity }}</strong>
-                                <span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
-                                    ⏲ {{ formatHour(course.start_time) }} - {{ formatHour(course.end_time) }}
-                                </span>
-                                <span>{{ getActivityTypeLabel(course.type ?? '') }}</span>
-                                <span style="font-size: 10px; color: #a1a1a1;">{{ course.location }}</span>
+	<!-- main wrapper container for the calendar grid -->
+	<div :class="$style.gridWrapper">
+		<table :class="$style.calendarTable">
+			<thead>
+				<tr>
+					<th :class="$style.timeColumn">
+						Hour \ Day
+					</th>
+					<!-- header columns representing each day of the current week -->
+					<th v-for="day in calendarDays" :key="day.key" :class="$style.dayColumn">
+						<div>{{ day.name }}</div>
+						<div :class="$style.dayDate">
+							{{ day.dateLabel }}
+							<!-- holiday label displayed if the day is a public holiday -->
+							<span v-if="day.isHoliday" style="color: var(--color-error, #e9322d); font-size: 10px; display: block;">(Holiday)</span>
+						</div>
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				<!-- loop through all hourly time slots in the calendar -->
+				<tr v-for="time in timeSlots" :key="time">
+					<td :class="$style.timeLabel">
+						{{ time }}
+					</td>
+					<!-- cell representing the intersection of a specific day and hour slot -->
+					<td
+						v-for="day in calendarDays"
+						:key="day.key"
+						:class="[$style.calendarCell, hoveredCell === day.key + time && day.isValid ? $style.calendarCellHovered : '', !day.isValid ? $style.disabledCell : '']"
+						@click="day.isValid ? $emit('openAddModal', day.key, time) : null"
+						@mouseenter="day.isValid ? (hoveredCell = day.key + time) : null"
+						@mouseleave="hoveredCell = null"
+						@dragenter.prevent="day.isValid ? (hoveredCell = day.key + time) : null"
+						@dragover.prevent
+						@drop="day.isValid ? onDrop($event, day.key, time) : null; hoveredCell = null">
+						<!-- lookup and render any activity card scheduled for this time slot -->
+						<template v-for="course in [getCourseAtSlot(day.key, time)]" :key="course ? (course.id ?? (day.key + time + 'wrapper')) : (day.key + time + 'wrapper')">
+							<div
+								v-if="course && day.isValid"
+								:class="$style.courseCard"
+								:style="getCardStyle(course)"
+								draggable="true"
+								@mouseenter="hoveredCell = day.key + time"
+								@dragstart="onDragStart($event, course); hoveredCell = null"
+								@dragend="$emit('dragEnd')"
+								@click.stop="$emit('courseClick', course)">
+								<!-- top edge handler to resize activity starting hour -->
+								<div
+									:class="$style.resizeHandleTop"
+									@mousedown.prevent.stop="$emit('resizeStart', course, $event, 'top')" />
+								<!-- delete button visible only when hovering over the card -->
+								<span :class="$style.deleteBtn" @click.stop="$emit('courseDelete', course, $event)">✖</span>
+								<strong>{{ course.activity }}</strong>
+								<span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
+									⏲ {{ formatHour(course.start_time) }} - {{ formatHour(course.end_time) }}
+								</span>
+								<span>{{ getActivityTypeLabel(course.type ?? '') }}</span>
+								<span style="font-size: 10px; color: #a1a1a1;">{{ course.location }}</span>
 
-                                <!-- bottom edge handler to resize activity ending hour -->
-                                <div
-                                    :class="$style.resizeHandle"
-                                    @mousedown.prevent.stop="$emit('resizeStart', course, $event, 'bottom')"
-                                ></div>
-                             </div>
-                         </template>
-                     </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+								<!-- bottom edge handler to resize activity ending hour -->
+								<div
+									:class="$style.resizeHandle"
+									@mousedown.prevent.stop="$emit('resizeStart', course, $event, 'bottom')" />
+							</div>
+						</template>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
 </template>
 
 <style module>
@@ -245,11 +254,11 @@ function onDrop(event: DragEvent, dayKey: string, time: string) {
     display: flex;
     padding: 8px;
     width: 100%;
-    overflow-y: auto; 
+    overflow-y: auto;
     overflow-x: hidden;
     word-break: break-word;
     position: relative;
-    white-space: normal; 
+    white-space: normal;
     overflow-wrap: break-word;
     user-select: none;
 }
@@ -276,7 +285,7 @@ function onDrop(event: DragEvent, dayKey: string, time: string) {
 
 /* show delete button only when hover card styling */
 .courseCard:hover .deleteBtn {
-    display: flex; 
+    display: flex;
 }
 
 /* delete button background transition on hover styling */

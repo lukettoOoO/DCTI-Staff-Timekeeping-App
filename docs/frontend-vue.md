@@ -43,13 +43,15 @@ The frontend application is built using **Vue 3** and **TypeScript**, integratin
 - Development requires **Node.js** and **npm** (at the current LTS versions, usually declared in the `package.json` file under the `engines` field, for example Node 24 and npm 11).
 - It is recommended to use **nvm** (Node Version Manager) to quickly install and switch between the correct Node.js versions using simple commands like `nvm install` or `nvm use`.
 
-**Build Scripts:**
-Because code written in Vue, TypeScript, and SCSS cannot be executed directly by the browser, it must be compiled:
+**Build and Code Quality Scripts:**
+Because code written in Vue, TypeScript, and CSS cannot be executed directly by the browser, it must be compiled, validated, and type-checked:
 - `npm install` - Installs all necessary dependencies.
 - `npm run dev` - Compiles the application for the development environment.
 - `npm run watch` - Compiles the application and stays active, automatically recompiling every time you save a file (extremely useful during development).
 - `npm run build` - Compiles and minifies (compresses) the code for production, optimizing it for end users.
-- `npm run sass` / `npm run sass:watch` - Used strictly for compiling style sheets (SCSS to CSS).
+- `npm run lint` - Runs ESLint to validate code quality and syntax for JavaScript, TypeScript, and Vue components.
+- `npm run stylelint` - Runs Stylelint to check for CSS code quality.
+- `npx tsc --noEmit` - Performs strict static type-checking of TypeScript and Vue SFC components without emitting compiled code.
 
 **Rule for commits:** The compiled code (generated for production) *must* be included in the commit! Before pushing changes to the server (`git push`), make sure you have run the production build (e.g., `make build-js-production` or `npm run build`) and committed the resulting files.
 

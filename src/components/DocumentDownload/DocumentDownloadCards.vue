@@ -7,23 +7,27 @@ const emit = defineEmits(['downloadAnnex', 'downloadMonthlyTimesheet'])
 </script>
 
 <template>
-    <!-- container for the cards -->
-    <div :class="$style.cardsWrapper">
-        <!-- download card for the annex -->
-        <div :class="$style.docCard">
-            <div class="icon-file" :class="$style.docIcon"></div>
-            <h3>Timesheet Annex</h3>
-            <p>Generates the annex with a breakdown of activities by time intervals and days.</p>
-            <button class="button primary" @click="emit('downloadAnnex')">Download Excel</button>
-        </div>
-        <!-- download card for the monthly timesheet -->
-        <div :class="$style.docCard">
-            <div class="icon-calendar-dark" :class="$style.docIcon"></div>
-            <h3>Monthly Timesheet</h3>
-            <p>Generates the monthly timesheet with a breakdown of activities by time intervals and days. Also attaches a Holiday & Leaves overview sheet.</p>
-            <button class="button primary" @click="emit('downloadMonthlyTimesheet')">Download Excel</button>
-        </div>
-    </div>
+	<!-- container for the cards -->
+	<div :class="$style.cardsWrapper">
+		<!-- download card for the annex -->
+		<div :class="$style.docCard">
+			<div class="icon-file" :class="$style.docIcon" />
+			<h3>Timesheet Annex</h3>
+			<p>Generates the annex with a breakdown of activities by time intervals and days.</p>
+			<button class="button primary" @click="emit('downloadAnnex')">
+				Download Excel
+			</button>
+		</div>
+		<!-- download card for the monthly timesheet -->
+		<div :class="$style.docCard">
+			<div class="icon-calendar-dark" :class="$style.docIcon" />
+			<h3>Monthly Timesheet</h3>
+			<p>Generates the monthly timesheet with a breakdown of activities by time intervals and days. Also attaches a Holiday & Leaves overview sheet.</p>
+			<button class="button primary" @click="emit('downloadMonthlyTimesheet')">
+				Download Excel
+			</button>
+		</div>
+	</div>
 </template>
 
 <style module>

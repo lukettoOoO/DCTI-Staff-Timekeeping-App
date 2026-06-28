@@ -6,6 +6,6 @@
 declare module '*.vue' {
 	// "declare module" is a TypeScript feature that allows the Nextcloud frontend to understand that a module named '*.vue' exists and that its type is DefineComponent.
 	import type { DefineComponent } from 'vue' // imports the DefineComponent type from the vue library
-	const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, any> // defines the component type
+	const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown> // defines the component type
 	export default component // exports the component type
 }

@@ -97,6 +97,10 @@ dctistafftimekeepingapp/
 
 ### Prerequisites:
 * **Nextcloud Version:** Compatible with **Nextcloud 31** up to **Nextcloud 33** (as defined in `appinfo/info.xml`).
+* **PHP Extensions:** The app uses `PhpSpreadsheet` for Excel parsing and generation, which requires the following extensions to be enabled on the Nextcloud server:
+  * `php-gd` (for chart and image processing)
+  * `php-zip` (for reading/writing standard compressed spreadsheet files)
+  * `php-xml`, `php-mbstring`, and `php-json` (these are already standard Nextcloud requirements)
 * **Node.js & npm:** Only required on the build machine (LTS version, e.g. Node.js v24+, npm v11+) to compile the frontend assets.
 
 ### 1. Build the Frontend Assets (on your development machine)

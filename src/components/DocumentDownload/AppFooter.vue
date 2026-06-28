@@ -7,12 +7,12 @@ This is the AppFooter component. It is used to display the footer credits of the
 </script>
 
 <template>
-    <!-- container for the footer credits -->
-    <div :class="$style.footerCredits">
-        Mihuț Luca-Adrian, Universitatea Politehnica Timișoara, <a href="mailto:luca.mihut@student.upt.ro">luca.mihut@student.upt.ro</a>, 
-        <a href="https://github.com/lukettoOoO" target="_blank" rel="noopener noreferrer">GitHub</a> | 
-        <a href="https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app" target="_blank" rel="noopener noreferrer">GitLab</a>
-    </div>
+	<!-- container for the footer credits -->
+	<div :class="$style.footerCredits">
+		Mihuț Luca-Adrian, Universitatea Politehnica Timișoara, <a href="mailto:luca.mihut@student.upt.ro">luca.mihut@student.upt.ro</a>,
+		<a href="https://github.com/lukettoOoO" target="_blank" rel="noopener noreferrer">GitHub</a> |
+		<a href="https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app" target="_blank" rel="noopener noreferrer">GitLab</a>
+	</div>
 </template>
 
 <style module>

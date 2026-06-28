@@ -1,4 +1,4 @@
-<!-- This is the NewModal component. It is used to add or edit an activity in the calendar. 
+<!-- This is the NewModal component. It is used to add or edit an activity in the calendar.
 It allows the user to select the activity type, location, day and time.
 It also allows the user to select the scope of the activity, i.e., if it should be applied only to the current week or to all weeks.
 -->
@@ -27,8 +27,8 @@ const emit = defineEmits(['update:activity', 'update:selectedEditScope', 'save',
 // the activity object, it receives its properties as a prop from the parent component and everytime it is updated,
 // it emits the 'update:activity' event to the parent component, which in turn updates its activity object
 const activity = computed({
-    get: () => props.activity,
-    set: (value) => emit('update:activity', value)
+	get: () => props.activity,
+	set: (value) => emit('update:activity', value),
 })
 
 /**
@@ -36,103 +36,116 @@ const activity = computed({
  * @param scope - The scope of the edit: current week or all weeks
  */
 function updateScope(scope: string) {
-    emit('update:selectedEditScope', scope)
+	emit('update:selectedEditScope', scope)
 }
 
 /**
  * Recalculates the duration in hours of the activity and emits the 'update:activity' event to the parent component
  */
 function recalculateDuration() {
-    const act = { ...activity.value }
-    act.duration_hours = calculateDuration(act.start_time, act.end_time)
-    emit('update:activity', act)
+	const act = { ...activity.value }
+	act.duration_hours = calculateDuration(act.start_time, act.end_time)
+	emit('update:activity', act)
 }
 </script>
 
 <template>
-    <!-- modal overlay container -->
-    <div v-if="show" :class="$style.modalOverlay">
-        <div :class="$style.modalContent">
-            <!-- header showing either edit or add mode -->
-            <h3 style="margin-top: 0; margin-bottom: 12px;">{{ editingCourse ? 'Edit Activity' : 'Add Activity' }}</h3>
+	<!-- modal overlay container -->
+	<div v-if="show" :class="$style.modalOverlay">
+		<div :class="$style.modalContent">
+			<!-- header showing either edit or add mode -->
+			<h3 style="margin-top: 0; margin-bottom: 12px;">
+				{{ editingCourse ? 'Edit Activity' : 'Add Activity' }}
+			</h3>
 
-            <!-- scope toggle segmented control -->
-            <div :class="$style.scopeToggleWrapper">
-                <div 
-                    :class="[$style.scopeOption, selectedEditScope === 'current' ? $style.scopeOptionActive : '']"
-                    @click="updateScope('current')"
-                >
-                    Current week only
-                </div>
-                <div 
-                    :class="[$style.scopeOption, selectedEditScope === 'all' ? $style.scopeOptionActive : '']"
-                    @click="updateScope('all')"
-                >
-                    All weeks
-                </div>
-            </div>
+			<!-- scope toggle segmented control -->
+			<div :class="$style.scopeToggleWrapper">
+				<div
+					:class="[$style.scopeOption, selectedEditScope === 'current' ? $style.scopeOptionActive : '']"
+					@click="updateScope('current')">
+					Current week only
+				</div>
+				<div
+					:class="[$style.scopeOption, selectedEditScope === 'all' ? $style.scopeOptionActive : '']"
+					@click="updateScope('all')">
+					All weeks
+				</div>
+			</div>
 
-            <!-- text input for activity name -->
-            <div :class="$style.inputGroup">
-                <label>Activity Name:</label>
-                <input type="text" v-model="activity.activity" placeholder="e.g. Consultation hours" />
-            </div>
+			<!-- text input for activity name -->
+			<div :class="$style.inputGroup">
+				<label>Activity Name:</label>
+				<input v-model="activity.activity" type="text" placeholder="e.g. Consultation hours">
+			</div>
 
-            <!-- text input for location -->
-            <div :class="$style.inputGroup">
-                <label>Location:</label>
-                <input type="text" v-model="activity.location" placeholder="e.g. B515" />
-            </div>
+			<!-- text input for location -->
+			<div :class="$style.inputGroup">
+				<label>Location:</label>
+				<input v-model="activity.location" type="text" placeholder="e.g. B515">
+			</div>
 
-            <!-- dropdown selector for activity type -->
-            <div :class="$style.inputGroup">
-                <label>Activity Type:</label>
-                <select v-model="activity.type">
-                    <optgroup v-for="group in activityTypeGroups" :key="group.label" :label="group.label">
-                        <option v-for="t in group.options" :key="t" :value="t">{{ getActivityTypeLabel(t) }}</option>
-                    </optgroup>
-                </select>
-            </div>
+			<!-- dropdown selector for activity type -->
+			<div :class="$style.inputGroup">
+				<label>Activity Type:</label>
+				<select v-model="activity.type">
+					<optgroup v-for="group in activityTypeGroups" :key="group.label" :label="group.label">
+						<option v-for="t in group.options" :key="t" :value="t">
+							{{ getActivityTypeLabel(t) }}
+						</option>
+					</optgroup>
+				</select>
+			</div>
 
-            <!-- day, start time, and end time selectors -->
-            <div style="display: flex; gap: 8px; margin-top: 12px;">
-                <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
-                    <label>Day:</label>
-                    <select v-model="activity.day">
-                        <option v-for="d in validDaysForCurrentWeek" :key="d" :value="d">{{ d }}</option>
-                    </select>
-                </div>
+			<!-- day, start time, and end time selectors -->
+			<div style="display: flex; gap: 8px; margin-top: 12px;">
+				<div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
+					<label>Day:</label>
+					<select v-model="activity.day">
+						<option v-for="d in validDaysForCurrentWeek" :key="d" :value="d">
+							{{ d }}
+						</option>
+					</select>
+				</div>
 
-                <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
-                    <label>Start Time:</label>
-                    <select v-model="activity.start_time" @change="recalculateDuration">
-                        <option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-                    </select>
-                </div>
+				<div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
+					<label>Start Time:</label>
+					<select v-model="activity.start_time" @change="recalculateDuration">
+						<option v-for="h in availableHours" :key="h" :value="h">
+							{{ h }}
+						</option>
+					</select>
+				</div>
 
-                <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
-                    <label>End Time:</label>
-                    <select v-model="activity.end_time" @change="recalculateDuration">
-                        <option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-                    </select>
-                </div>
-            </div>
+				<div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
+					<label>End Time:</label>
+					<select v-model="activity.end_time" @change="recalculateDuration">
+						<option v-for="h in availableHours" :key="h" :value="h">
+							{{ h }}
+						</option>
+					</select>
+				</div>
+			</div>
 
-            <!-- duration field (readonly) -->
-            <div :class="$style.inputGroup">
-                <label>Duration (hours):</label>
-                <input type="number" :value="activity.duration_hours" readonly disabled/>
-            </div>
+			<!-- duration field (readonly) -->
+			<div :class="$style.inputGroup">
+				<label>Duration (hours):</label>
+				<input type="number"
+					:value="activity.duration_hours"
+					readonly
+					disabled>
+			</div>
 
-            <!-- action buttons for save and cancel -->
-            <div :class="$style.modalActions">
-                <button class="button primary" :disabled="isSaving" @click="$emit('save')">
-                    {{ isSaving ? 'Saving...' : 'Save' }}
-                </button>
-                <button class="button" :disabled="isSaving" @click="$emit('close')">Cancel</button>
-            </div>
-        </div>
-    </div>
+			<!-- action buttons for save and cancel -->
+			<div :class="$style.modalActions">
+				<button class="button primary" :disabled="isSaving" @click="$emit('save')">
+					{{ isSaving ? 'Saving...' : 'Save' }}
+				</button>
+				<button class="button" :disabled="isSaving" @click="$emit('close')">
+					Cancel
+				</button>
+			</div>
+		</div>
+	</div>
 </template>
 
 <style module>

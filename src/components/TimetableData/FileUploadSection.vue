@@ -1,8 +1,8 @@
 <!--
     This is the main upload form for the timetable.
-    It is a sub-component of `TimetableData.vue`, and as its name suggests, 
-    it is responsible for handling the upload of the Excel timetable file, 
-    sending it to the backend, processing the response and normalizing the data 
+    It is a sub-component of `TimetableData.vue`, and as its name suggests,
+    it is responsible for handling the upload of the Excel timetable file,
+    sending it to the backend, processing the response and normalizing the data
     before passing it down to the rest of the app.
 -->
 <script setup lang="ts">
@@ -20,8 +20,8 @@ const uploadStatus = ref('') // reactive ref that holds the upload status which 
  * Type guard function that checks if the given error object has a response with error data.
  * This function is used to safely access the error message from the response.
  * @param error - The error object to check.
- * @returns True if the error object has a response with error data, false otherwise.
- * 
+ * @return True if the error object has a response with error data, false otherwise.
+ *
  * Example:
  * ```typescript
  * if (hasResponseData(error)) {
@@ -29,8 +29,18 @@ const uploadStatus = ref('') // reactive ref that holds the upload status which 
  * }
  * ```
  */
-function hasResponseData(error: any): error is { response: { data: { error: string } } } {
-    return error && error.response && error.response.data && error.response.data.error
+function hasResponseData(error: unknown): error is { response: { data: { error: string } } } {
+	if (typeof error === 'object' && error !== null) {
+		const err = error as Record<string, unknown>
+		if ('response' in err && typeof err.response === 'object' && err.response !== null) {
+			const resp = err.response as Record<string, unknown>
+			if ('data' in resp && typeof resp.data === 'object' && resp.data !== null) {
+				const data = resp.data as Record<string, unknown>
+				return 'error' in data && typeof data.error === 'string'
+			}
+		}
+	}
+	return false
 }
 
 /**
@@ -42,116 +52,132 @@ function hasResponseData(error: any): error is { response: { data: { error: stri
  * If the upload fails, it sets the upload status to the error message from the backend.
  */
 async function submitForm() {
-    // check if a file has been uploaded into the HTML form
-    if (!fileInput.value?.files || fileInput.value.files.length === 0) {
-        uploadStatus.value = "Please select a file first."
-        return
-    }
+	// check if a file has been uploaded into the HTML form
+	if (!fileInput.value?.files || fileInput.value.files.length === 0) {
+		uploadStatus.value = 'Please select a file first.'
+		return
+	}
 
-    const file = fileInput.value.files[0]
-    const formData = new FormData()
-    formData.append('file', file!)
+	const file = fileInput.value.files[0]
+	const formData = new FormData()
+	formData.append('file', file!)
 
-    // send the POST request to the backend
-    try {
-        uploadStatus.value = "Uploading... (this may take a few moments)"
-        const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
-            headers: {
-                'Content-Type': 'multipart/form-data'
-            }
-        })
+	// send the POST request to the backend
+	try {
+		uploadStatus.value = 'Uploading... (this may take a few moments)'
+		const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
+			headers: {
+				'Content-Type': 'multipart/form-data',
+			},
+		})
 
-        // receive the response
-        const rawData = response.data?.data || response.data || {}
-        const extractedData = rawData.courses || []
-        const user = response.data.user || ''
+		// receive the response
+		const rawData = response.data?.data || response.data || {}
+		const extractedData = rawData.courses || []
+		const user = response.data.user || ''
 
-        // parse and normalize the response to be in a standard format
-        const mappedCourses = extractedData.map((course: any) => {
-            let start = '08:00'
-            let end = '10:00'
-            if(course.time && course.time.includes('-')) {
-                const parts = course.time.split('-')
-                start = parts[0].trim()
-                end = parts[1].trim()
-            }
+		// parse and normalize the response to be in a standard format
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const mappedCourses = extractedData.map((course: any) => {
+			let start = '08:00'
+			let end = '10:00'
+			if (course.time && course.time.includes('-')) {
+				const parts = course.time.split('-')
+				start = parts[0].trim()
+				end = parts[1].trim()
+			}
 
-            if(!start.includes(':')) {
-                start = start.padStart(2, '0') + ':00'
-            }
-            if(!end.includes(':')) {
-                end = end.padStart(2, '0') + ':00'
-            }
+			if (!start.includes(':')) {
+				start = start.padStart(2, '0') + ':00'
+			}
+			if (!end.includes(':')) {
+				end = end.padStart(2, '0') + ':00'
+			}
 
-            const lowerType = (course.type || '').toLowerCase().trim()
-            let mappedType = 'Curs'
+			const lowerType = (course.type || '').toLowerCase().trim()
+			let mappedType = 'Curs'
 
-            if (lowerType === 'c' || lowerType.includes('curs')) {
-                mappedType = 'Curs'
-            } else if (lowerType === 's' || lowerType.includes('seminar') || lowerType.includes('sem')) {
-                mappedType = 'Seminar'
-            } else if (lowerType === 'l' || lowerType.includes('laborator') || lowerType.includes('lab')) {
-                mappedType = 'Laborator'
-            } else if (lowerType === 'p' || lowerType.includes('proiect') || lowerType.includes('pr')) {
-                mappedType = 'Proiect'
-            }
+			if (lowerType === 'c' || lowerType.includes('curs')) {
+				mappedType = 'Curs'
+			} else if (lowerType === 's' || lowerType.includes('seminar') || lowerType.includes('sem')) {
+				mappedType = 'Seminar'
+			} else if (lowerType === 'l' || lowerType.includes('laborator') || lowerType.includes('lab')) {
+				mappedType = 'Laborator'
+			} else if (lowerType === 'p' || lowerType.includes('proiect') || lowerType.includes('pr')) {
+				mappedType = 'Proiect'
+			}
 
-            return {
-                ...course,
-                type: mappedType,
-                start_time: start,
-                end_time: end,
-                duration_hours: calculateDuration(start, end)
-            }
-        })
+			return {
+				...course,
+				type: mappedType,
+				start_time: start,
+				end_time: end,
+				duration_hours: calculateDuration(start, end),
+			}
+		})
 
-        // update the status and emit the event to the parent TimetableData component which updates the extracted courses variable and handles the event
-        uploadStatus.value = "File uploaded successfully!"
-        emit('uploadComplete', { courses: mappedCourses, user })
+		// update the status and emit the event to the parent TimetableData component which updates the extracted courses variable and handles the event
+		uploadStatus.value = 'File uploaded successfully!'
+		emit('uploadComplete', { courses: mappedCourses, user })
 
-    } catch (error: unknown) {
-        if (hasResponseData(error)) {
-            // set the upload status to the error message from the backend
-            uploadStatus.value = error.response.data.error
-            console.error("Server Error Message:", error.response.data.error)
-        } else {
-            // set the upload status to a generic error message
-            uploadStatus.value = "Error occurred while uploading (check if file uses the correct format)."
-            console.error("Upload Error:", error)
-        }
-    }
+	} catch (error: unknown) {
+		if (hasResponseData(error)) {
+			// set the upload status to the error message from the backend
+			uploadStatus.value = error.response.data.error
+			console.error('Server Error Message:', error.response.data.error)
+		} else {
+			// set the upload status to a generic error message
+			uploadStatus.value = 'Error occurred while uploading (check if file uses the correct format).'
+			console.error('Upload Error:', error)
+		}
+	}
 }
 </script>
 
 <template>
-    <!-- main container for the upload form -->
-    <div :class="$style.formContainer">
-        <br></br>
-        <h2 style="margin: 0 0 12px 0;">Upload a timetable .xlsx file</h2>
-        
-        <!-- button to trigger the infomodal containing format details -->
-        <div style="margin-bottom: 12px;">
-            <button type="button" class="button" @click="$emit('showInfo')" title="Timetable Format Info" style="padding: 4px 10px; font-weight: bold; font-size: 14px;">
-                See ideal timetable format
-            </button>
-        </div>
-        <p>Please select an Excel file to extract the timetable data.</p>
-        
-        <!-- upload form that submits the file to the backend and prevents browser reload -->
-        <form method="post" enctype="multipart/form-data" @submit.prevent="submitForm" :class="$style.form">
-            <div :class="$style.inputGroup">
-                <label for="file"><strong>File:</strong></label>
-                <!-- file input limited to .xlsx files -->
-                <input id="file" name="file" type="file" accept=".xlsx" ref="fileInput" />
-            </div>
-            <button type="submit" class="button primary">Upload</button>
-        </form>
-        
-        <!-- status indicator panel visible only when uploadstatus has a value -->
-        <div v-if="uploadStatus" :class="$style.status">
-            <p>{{ uploadStatus }}</p>
-        </div>
-    </div>
+	<!-- main container for the upload form -->
+	<div :class="$style.formContainer">
+		<br>
+		<h2 style="margin: 0 0 12px 0;">
+			Upload a timetable .xlsx file
+		</h2>
+
+		<!-- button to trigger the infomodal containing format details -->
+		<div style="margin-bottom: 12px;">
+			<button type="button"
+				class="button"
+				title="Timetable Format Info"
+				style="padding: 4px 10px; font-weight: bold; font-size: 14px;"
+				@click="$emit('showInfo')">
+				See ideal timetable format
+			</button>
+		</div>
+		<p>Please select an Excel file to extract the timetable data.</p>
+
+		<!-- upload form that submits the file to the backend and prevents browser reload -->
+		<form method="post"
+			enctype="multipart/form-data"
+			:class="$style.form"
+			@submit.prevent="submitForm">
+			<div :class="$style.inputGroup">
+				<label for="file"><strong>File:</strong></label>
+				<!-- file input limited to .xlsx files -->
+				<input id="file"
+					ref="fileInput"
+					name="file"
+					type="file"
+					accept=".xlsx">
+			</div>
+			<button type="submit" class="button primary">
+				Upload
+			</button>
+		</form>
+
+		<!-- status indicator panel visible only when uploadstatus has a value -->
+		<div v-if="uploadStatus" :class="$style.status">
+			<p>{{ uploadStatus }}</p>
+		</div>
+	</div>
 </template>
 
 <style module>

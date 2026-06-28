@@ -12,52 +12,59 @@ const props = defineProps<{
 
 // emits for two-way bindings (v-model)
 const emit = defineEmits([
-    'update:leavePeriods'
+	'update:leavePeriods',
 ])
 
 // two-way computed property for the leave periods array
 const internalLeavePeriods = computed({
-    get: () => props.leavePeriods,
-    set: (val) => emit('update:leavePeriods', val)
+	get: () => props.leavePeriods,
+	set: (val) => emit('update:leavePeriods', val),
 })
 
 // adds a new empty leave period to the array
 function addLeavePeriod() {
-    const updated = [...internalLeavePeriods.value]
-    updated.push({ start: '', end: '' })
-    internalLeavePeriods.value = updated
+	const updated = [...internalLeavePeriods.value]
+	updated.push({ start: '', end: '' })
+	internalLeavePeriods.value = updated
 }
 
 // removes a leave period at a given index from the array
 function removeLeavePeriod(index: number) {
-    const updated = [...internalLeavePeriods.value]
-    updated.splice(index, 1)
-    internalLeavePeriods.value = updated
+	const updated = [...internalLeavePeriods.value]
+	updated.splice(index, 1)
+	internalLeavePeriods.value = updated
 }
 </script>
 
 <template>
-    <!-- container for the leave periods section -->
-    <div :class="$style.settingsSection">
-        <!-- section title -->
-        <h3 style="margin-top: 0;">Leave Periods</h3>
+	<!-- container for the leave periods section -->
+	<div :class="$style.settingsSection">
+		<!-- section title -->
+		<h3 style="margin-top: 0;">
+			Leave Periods
+		</h3>
 
-        <!-- loop through each leave period -->
-        <div v-for="(leave, index) in internalLeavePeriods" :key="index" :class="$style.leaveItem">
-            <!-- leave start date input -->
-            <input type="date" v-model="leave.start" :class="$style.periodInput" />
-            <span style="color: white; margin: 0 8px;">to</span>
-            <!-- leave end date input -->
-            <input type="date" v-model="leave.end" :class="$style.periodInput" />
-            <!-- delete button for the current leave period -->
-            <button class="button error" @click="removeLeavePeriod(index)" style="margin-left: 12px;" title="Delete row">✖</button>
-        </div>
-        
-        <!-- button to add a new leave period -->
-        <button class="button" @click="addLeavePeriod" style="margin-top: 8px;">
-            &plus; Add Leave Period
-        </button>
-    </div>
+		<!-- loop through each leave period -->
+		<div v-for="(leave, index) in internalLeavePeriods" :key="index" :class="$style.leaveItem">
+			<!-- leave start date input -->
+			<input v-model="leave.start" type="date" :class="$style.periodInput">
+			<span style="color: white; margin: 0 8px;">to</span>
+			<!-- leave end date input -->
+			<input v-model="leave.end" type="date" :class="$style.periodInput">
+			<!-- delete button for the current leave period -->
+			<button class="button error"
+				style="margin-left: 12px;"
+				title="Delete row"
+				@click="removeLeavePeriod(index)">
+				✖
+			</button>
+		</div>
+
+		<!-- button to add a new leave period -->
+		<button class="button" style="margin-top: 8px;" @click="addLeavePeriod">
+			&plus; Add Leave Period
+		</button>
+	</div>
 </template>
 
 <style module>
@@ -73,10 +80,10 @@ function removeLeavePeriod(index: number) {
 /* styling for input date fields */
 .periodInput {
     width: 100% !important;
-    max-width: 100% !important; 
+    max-width: 100% !important;
     min-height: 40px;
     box-sizing: border-box;
-    padding: 8px 32px 8px 12px !important; 
+    padding: 8px 32px 8px 12px !important;
     border-radius: 4px;
     border: 1px solid var(--color-border, #444);
     background: var(--color-main-background, #181822);

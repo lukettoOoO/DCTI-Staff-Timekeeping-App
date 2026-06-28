@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { monthNames } from '../../constants/activities'
 
-const props = defineProps<{
+defineProps<{
     user: string // the user whose timetable is being displayed
     currentMonth: number // the current month (0-11)
     currentYear: number // the current year (YYYY)
@@ -15,111 +15,109 @@ const props = defineProps<{
     selectedWeek: {start: Date, end: Date, label: string} | null // the currently selected week object
 }>()
 
-const emit = defineEmits([
-    'resetCalendar', // resets the calendar to its initial state
-    'openAddModal', // opens the add modal
-    'goToDownload', // navigates to the download page
-    'goToUpload', // navigates to the upload page
-    'changeMonth', // changes the current month
-    'changeYear', // changes the current year
-    'changeWeek', // changes the current week
-    'shiftWeek' // shifts the current week by a specified number of weeks
+defineEmits([
+	'resetCalendar', // resets the calendar to its initial state
+	'openAddModal', // opens the add modal
+	'goToDownload', // navigates to the download page
+	'goToUpload', // navigates to the upload page
+	'changeMonth', // changes the current month
+	'changeYear', // changes the current year
+	'changeWeek', // changes the current week
+	'shiftWeek', // shifts the current week by a specified number of weeks
 ])
 </script>
 
 <template>
-    <div>
-        <!-- top row containing title, user info, and global actions -->
-        <div :class="$style.header">
-            <div>
-                <h2>Personal Timetable View</h2>
-                <p>User: <strong>{{ user }}</strong></p>
-                <p style="color: #888; font-size: 13px; max-width: 600px; margin-top: 4px;">
-                    ⓘ <strong>Info:</strong> This is your permanently saved calendar.
-                    Drag and drop the cards to move them, or drag the edges to resize them.
-                    Click on the cards to edit them.
-                    Click on any available slots to add new activities or use the "Add Activity" button.
-                </p>
-            </div>
-            
-            <div :class="$style.headerActions">
-                <!-- action buttons to manage activities and navigate between views -->
-                <button class="button error" @click="$emit('resetCalendar')" style="font-weight: bold;">
-                     Reset
-                </button>
-                <button class="button" @click="$emit('openAddModal')" :class="$style.mainAddButton">
-                    &plus; Add Activity
-                </button>  
-                <button class="button secondary" @click="$emit('goToUpload')" style="font-weight: bold;">
-                    &larr; Back: Upload Timetable
-                </button>              
-                <button class="button primary" @click="$emit('goToDownload')" style="font-weight: bold;">
-                    Next: Generate Documents &rarr;
-                </button>
-            </div>
-        </div>
+	<div>
+		<!-- top row containing title, user info, and global actions -->
+		<div :class="$style.header">
+			<div>
+				<h2>Personal Timetable View</h2>
+				<p>User: <strong>{{ user }}</strong></p>
+				<p style="color: #888; font-size: 13px; max-width: 600px; margin-top: 4px;">
+					ⓘ <strong>Info:</strong> This is your permanently saved calendar.
+					Drag and drop the cards to move them, or drag the edges to resize them.
+					Click on the cards to edit them.
+					Click on any available slots to add new activities or use the "Add Activity" button.
+				</p>
+			</div>
 
-        <!-- bottom row containing navigation dropdowns and controls -->
-        <div :class="$style.periodBar">
-            <!-- month selector dropdown -->
-            <div :class="$style.periodGroup">
-                <label :class="$style.periodLabel">Month</label>
-                <select :class="$style.periodSelect" :value="currentMonth" @change="$emit('changeMonth', $event)">
-                    <option v-for="option in monthOptions" :key="option.value" :value="option.value">
-                        {{ option.label }}
-                    </option>
-                </select>
-            </div>
+			<div :class="$style.headerActions">
+				<!-- action buttons to manage activities and navigate between views -->
+				<button class="button error" style="font-weight: bold;" @click="$emit('resetCalendar')">
+					Reset
+				</button>
+				<button class="button" :class="$style.mainAddButton" @click="$emit('openAddModal')">
+					&plus; Add Activity
+				</button>
+				<button class="button secondary" style="font-weight: bold;" @click="$emit('goToUpload')">
+					&larr; Back: Upload Timetable
+				</button>
+				<button class="button primary" style="font-weight: bold;" @click="$emit('goToDownload')">
+					Next: Generate Documents &rarr;
+				</button>
+			</div>
+		</div>
 
-            <!-- year selector dropdown -->
-            <div :class="$style.periodGroup">
-                <label :class="$style.periodLabel">Year</label>
-                <select :class="$style.periodSelect" :value="currentYear" @change="$emit('changeYear', $event)">
-                    <option v-for="year in yearOptions" :key="year" :value="year">
-                        {{ year }}
-                    </option>
-                </select>
-            </div>
+		<!-- bottom row containing navigation dropdowns and controls -->
+		<div :class="$style.periodBar">
+			<!-- month selector dropdown -->
+			<div :class="$style.periodGroup">
+				<label :class="$style.periodLabel">Month</label>
+				<select :class="$style.periodSelect" :value="currentMonth" @change="$emit('changeMonth', $event)">
+					<option v-for="option in monthOptions" :key="option.value" :value="option.value">
+						{{ option.label }}
+					</option>
+				</select>
+			</div>
 
-            <!-- week selector dropdown -->
-            <div :class="$style.periodGroup">
-                <label :class="$style.periodLabel">Week</label>
-                <select :class="$style.periodSelect" :value="safeSelectedWeekIndex" @change="$emit('changeWeek', $event)">
-                    <option v-for="(week, index) in weekOptions" :key="week.label + index" :value="index">
-                        Week {{ index + 1 }}: {{ week.label }}
-                    </option>
-                </select>
-            </div>
+			<!-- year selector dropdown -->
+			<div :class="$style.periodGroup">
+				<label :class="$style.periodLabel">Year</label>
+				<select :class="$style.periodSelect" :value="currentYear" @change="$emit('changeYear', $event)">
+					<option v-for="year in yearOptions" :key="year" :value="year">
+						{{ year }}
+					</option>
+				</select>
+			</div>
 
-            <!-- week step navigation buttons -->
-            <div :class="$style.weekNavigation">
-                <button
-                    class="button"
-                    :class="$style.weekNavButton"
-                    type="button"
-                    :disabled="safeSelectedWeekIndex === 0"
-                    @click="$emit('shiftWeek', -1)"
-                >
-                    &larr; Prev week
-                </button>
-                <button
-                    class="button"
-                    :class="$style.weekNavButton"
-                    type="button"
-                    :disabled="safeSelectedWeekIndex >= weekOptions.length - 1"
-                    @click="$emit('shiftWeek', 1)"
-                >
-                    Next week &rarr;
-                </button>
-            </div>
+			<!-- week selector dropdown -->
+			<div :class="$style.periodGroup">
+				<label :class="$style.periodLabel">Week</label>
+				<select :class="$style.periodSelect" :value="safeSelectedWeekIndex" @change="$emit('changeWeek', $event)">
+					<option v-for="(week, index) in weekOptions" :key="week.label + index" :value="index">
+						Week {{ index + 1 }}: {{ week.label }}
+					</option>
+				</select>
+			</div>
 
-            <!-- selected period details text summary -->
-            <div :class="$style.periodSummary">
-                <strong>{{ monthNames[currentMonth] }} {{ currentYear }}</strong>
-                <span v-if="selectedWeek">Week {{ safeSelectedWeekIndex + 1 }}: {{ selectedWeek.label }}</span>
-            </div>
-        </div>
-    </div>
+			<!-- week step navigation buttons -->
+			<div :class="$style.weekNavigation">
+				<button
+					class="button"
+					:class="$style.weekNavButton"
+					type="button"
+					:disabled="safeSelectedWeekIndex === 0"
+					@click="$emit('shiftWeek', -1)">
+					&larr; Prev week
+				</button>
+				<button
+					class="button"
+					:class="$style.weekNavButton"
+					type="button"
+					:disabled="safeSelectedWeekIndex >= weekOptions.length - 1"
+					@click="$emit('shiftWeek', 1)">
+					Next week &rarr;
+				</button>
+			</div>
+
+			<!-- selected period details text summary -->
+			<div :class="$style.periodSummary">
+				<strong>{{ monthNames[currentMonth] }} {{ currentYear }}</strong>
+				<span v-if="selectedWeek">Week {{ safeSelectedWeekIndex + 1 }}: {{ selectedWeek.label }}</span>
+			</div>
+		</div>
+	</div>
 </template>
 
 <style module>
