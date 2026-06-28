@@ -640,7 +640,7 @@ graph TD
 
 - **A sheet example of the resulted Annex:**
 
-![Annex Result Example](./annex_result_example.png)
+![Annex Result Example](./screenshots/annex_result_example.png)
 
 ### Diagram of monthly timesheet generation and result:
 
@@ -679,9 +679,9 @@ graph TD
 
 - **An example of the resulted Monthly Timesheet:**
 
-![Monthly Timesheet Timekeeping Example](./monthly_timesheet_timekeeping_example.png)
-![Monthly Timesheet Month Example](./monthly_timesheet_month_example.png)
-![Monthly Timesheet Holidays & Leaves Example](./monthly_timesheet_holidays_and_leaves_example.png)
+![Monthly Timesheet Timekeeping Example](./screenshots/monthly_timesheet_timekeeping_example.png)
+![Monthly Timesheet Month Example](./screenshots/monthly_timesheet_month_example.png)
+![Monthly Timesheet Holidays & Leaves Example](./screenshots/monthly_timesheet_holidays_and_leaves_example.png)
 
 ## [lib/Data/TimetableDataService.php](../lib/Data/TimetableDataService.php)
 

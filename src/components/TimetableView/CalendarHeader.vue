@@ -50,12 +50,12 @@ const emit = defineEmits([
                 <button class="button" @click="$emit('openAddModal')" :class="$style.mainAddButton">
                     &plus; Add Activity
                 </button>  
-                <button class="button primary" @click="$emit('goToDownload')" style="font-weight: bold;">
-                    Next: Generate Documents &rarr;
-                </button>
                 <button class="button secondary" @click="$emit('goToUpload')" style="font-weight: bold;">
                     &larr; Back: Upload Timetable
                 </button>              
+                <button class="button primary" @click="$emit('goToDownload')" style="font-weight: bold;">
+                    Next: Generate Documents &rarr;
+                </button>
             </div>
         </div>
 

@@ -4,14 +4,26 @@ A fully integrated Nextcloud application designed for the staff of the Departmen
 
 ---
 
-1. **Timetable Upload Screen**: `docs/screenshots/timetable_upload.png` (displays the Excel upload drag-and-drop area and the claimed courses table).
-2. **Interactive Calendar View**: `docs/screenshots/calendar_view.png` (displays the weekly calendar with logged activities, showing resize handles or drag operations).
-3. **Document Download Settings**: `docs/screenshots/document_download.png` (displays the settings form, leave periods, and Excel download cards).
-4. **Generated Documents** (already included in `docs/`):
-    * *Timesheet Annex*: `docs/annex_result_example.png` (shows the detailed daily log of course slots and activities).
-    * *Monthly Timekeeping Grid*: `docs/monthly_timesheet_timekeeping_example.png` (shows the overall month hours and signatures block).
-    * *Monthly Summary Sheet*: `docs/monthly_timesheet_month_example.png` (shows the calendar day grid matching log entries).
-    * *Leave Periods and Holidays Sheet*: `docs/monthly_timesheet_holidays_and_leaves_example.png` (shows calculated legal leaves and holidays).
+## Screenshots:
+
+### 1. Timetable Upload Screen
+![Timetable Upload Screen](docs/screenshots/timetable_upload.png)
+
+### 2. Interactive Calendar View
+![Interactive Calendar View](docs/screenshots/calendar_view.png)
+
+### 3. Document Download Settings
+![Document Download Settings](docs/screenshots/document_download.png)
+
+### 4. Generated Documents
+* **Timesheet Annex**:
+  ![Timesheet Annex](docs/screenshots/annex_result_example.png)
+* **Monthly Timekeeping Grid**:
+  ![Monthly Timekeeping Grid](docs/screenshots/monthly_timesheet_timekeeping_example.png)
+* **Monthly Summary Sheet**:
+  ![Monthly Summary Sheet](docs/screenshots/monthly_timesheet_month_example.png)
+* **Leave Periods and Holidays Sheet**:
+  ![Leave Periods and Holidays Sheet](docs/screenshots/monthly_timesheet_holidays_and_leaves_example.png)
 
 ---
 
@@ -81,35 +93,81 @@ dctistafftimekeepingapp/
 
 ---
 
-## App Setup:
+## App Setup & Installation
 
 ### Prerequisites:
-* Node.js (LTS version, e.g., v24)
-* npm (v11+)
-* A running Nextcloud instance (e.g., Nextcloud AIO docker container)
+* **Nextcloud Version:** Compatible with **Nextcloud 31** up to **Nextcloud 33** (as defined in `appinfo/info.xml`).
+* **Node.js & npm:** Only required on the build machine (LTS version, e.g. Node.js v24+, npm v11+) to compile the frontend assets.
 
-### Step-by-Step Installation
-1. Clone the repository into your Nextcloud's `custom_apps` directory:
-   ```bash
-   cd /path/to/nextcloud/custom_apps/
-   git clone https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app.git
-   cd dctistafftimekeepingapp
-   ```
-2. Install frontend dependencies and run the build:
-   ```bash
-   npm install
-   npm run dev       # for development build
-   npm run watch     # to rebuild automatically on save
-   npm run build     # for production compression
-   ```
-3. Enable the application inside Nextcloud via OCC:
-   ```bash
-   sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:enable dctistafftimekeepingapp
-   ```
-4. If you perform database updates or change the version in `appinfo/info.xml`, run:
-   ```bash
-   sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:update dctistafftimekeepingapp
-   ```
+### 1. Build the Frontend Assets (on your development machine)
+Run these commands in the project root:
+```bash
+# Install frontend dependencies
+npm install
+
+# Compile the production assets (creates js/ and css/ directories)
+npm run build
+```
+
+---
+
+### 2. Deploy the Files to Nextcloud
+Once you have the compiled `js/` and `css/` directories, copy the entire `dctistafftimekeepingapp` folder to your Nextcloud server's `custom_apps` directory.
+
+#### Scenario A: Nextcloud AIO (Docker)
+In a default Nextcloud AIO setup, the custom apps directory on the host is usually inside a Docker volume.
+* **Volume Path on Host:** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/` (or your custom Docker root path, e.g., `/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/`, *this was in my case because I chose a custom path for the Docker volumes (see my setup in detail [here](https://github.com/lukettoOoO/homelab/tree/main/Node-01)))*
+* Copy the files into:
+  `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp`
+
+#### Scenario B: Nextcloud Bare Metal (Native Installation)
+In a native bare-metal setup, Nextcloud is usually installed in the web root.
+* **Directory Path:** `/var/www/nextcloud/custom_apps/` (or `/var/www/html/nextcloud/custom_apps/`)
+* Copy the files into:
+  `/var/www/nextcloud/custom_apps/dctistafftimekeepingapp`
+* **Important:** Ensure the web server user (usually `www-data` or `apache`) has proper ownership of the folder:
+  ```bash
+  sudo chown -R www-data:www-data /var/www/nextcloud/custom_apps/dctistafftimekeepingapp
+  ```
+
+---
+
+### 3. Enable the Application via OCC
+
+Run the app enable command using the web server user:
+
+#### For Nextcloud AIO (Docker):
+```bash
+sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:enable dctistafftimekeepingapp
+```
+
+#### For Nextcloud Bare Metal:
+```bash
+# On Debian/Ubuntu (using www-data):
+sudo -u www-data php /var/www/nextcloud/occ app:enable dctistafftimekeepingapp
+
+# On CentOS/RHEL/Fedora (using apache):
+sudo -u apache php /var/www/html/nextcloud/occ app:enable dctistafftimekeepingapp
+```
+
+---
+
+### 4. Database Schema and Version Updates
+If you perform database updates, edit `appinfo/info.xml`, or upgrade the app version, run the update command:
+
+#### For Nextcloud AIO (Docker):
+```bash
+sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:update dctistafftimekeepingapp
+```
+
+#### For Nextcloud Bare Metal:
+```bash
+# On Debian/Ubuntu (using www-data):
+sudo -u www-data php /var/www/nextcloud/occ app:update dctistafftimekeepingapp
+
+# On CentOS/RHEL/Fedora (using apache):
+sudo -u apache php /var/www/html/nextcloud/occ app:update dctistafftimekeepingapp
+```
 
 ---
 
@@ -121,7 +179,12 @@ Detailed architectural documentation can be found in the `docs/` directory:
 
 ---
 
+## [See Notes](notes.md)
+
+---
+
 ## Contact:
 
-Mihuț Luca-Adrian - [luca.mihut@student.upt.ro]
+Mihuț Luca-Adrian - luca.mihut@student.upt.ro
+Project Coordinators: Răzvan Cioargă, Valentin Stângaciu
 
