@@ -103,23 +103,10 @@ dctistafftimekeepingapp/
   * `php-xml`, `php-mbstring`, and `php-json` (these are already standard Nextcloud requirements)
 * **Node.js & npm:** Only required on the build machine (LTS version, e.g. Node.js v24+, npm v11+) to compile the frontend assets.
 
-### 1. Build the Frontend
-Run these commands in the project root:
-```bash
-# Install frontend dependencies
-npm install
+### 1. Get the Files (Clone or Copy)
+You can deploy the app either by cloning the repository directly on your server or by copying a pre-built directory from your local machine.
 
-# Compile the production assets (creates js/ and css/ directories)
-npm run build
-```
-
----
-
-### 2. Deploy the Files to Nextcloud
-
-You can deploy the app either by cloning the repository directly on your server or by copying a pre-built directory.
-
-#### Option A: Clone the Repository directly (Recommended for updates)
+#### Option A: Clone the Repository directly (Recommended)
 You can clone the repository directly into your Nextcloud server's `custom_apps` directory.
 
 1. **Navigate to the custom_apps directory:**
@@ -131,10 +118,38 @@ You can clone the repository directly into your Nextcloud server's `custom_apps`
    git clone https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app.git dctistafftimekeepingapp
    ```
 
-#### Option B: Manual copy / Pre-built deploy
-Once you have the compiled `js/` and `css/` directories, copy the entire `dctistafftimekeepingapp` folder to your Nextcloud server's `custom_apps` directory.
-* **Nextcloud AIO (Docker) Volume Path:** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp`
-* **Bare Metal Path:** `/var/www/nextcloud/custom_apps/dctistafftimekeepingapp`
+3. **Navigate into the project directory:**
+   ```bash
+   cd dctistafftimekeepingapp
+   ```
+
+#### Option B: Local Build and Manual Copy
+If you choose to compile assets locally and manually transfer them:
+1. Clone the repository on your local development/build machine.
+2. Build frontend and backend dependencies locally (see Step 2 below).
+3. Copy the entire `dctistafftimekeepingapp` folder to your Nextcloud server's `custom_apps` directory.
+
+---
+
+### 2. Build & Install Dependencies
+Run these commands in the `dctistafftimekeepingapp` project root (either on your server if using Option A, or on your local machine if using Option B):
+
+```bash
+# Install frontend dependencies
+npm install
+
+# Compile the production assets (creates js/ and css/ directories)
+npm run build
+
+# Install backend dependencies (Composer)
+composer install
+```
+
+> [!TIP]
+> If your local build/development machine is missing the required PHP extensions (like `gd` or `mbstring`), but you are running Nextcloud inside Docker where they are available, you can ignore the platform check on the host by running:
+> ```bash
+> composer install --ignore-platform-reqs
+> ```
 
 ---
 
