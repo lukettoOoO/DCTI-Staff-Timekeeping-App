@@ -77,6 +77,7 @@ async function submitForm() {
 		const user = response.data.user || ''
 
 		// parse and normalize the response to be in a standard format
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		const mappedCourses = extractedData.map((course: any) => {
 			let start = '08:00'
 			let end = '10:00'

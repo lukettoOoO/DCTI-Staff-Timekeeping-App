@@ -43,7 +43,10 @@ function removeLeavePeriod(index: number) {
 		<h3 style="margin-top: 0;">
 			Leave Periods
 		</h3>
-
+		<!-- helper explanation -->
+		<p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
+			You can add official general faculty leave periods. (these are different than your own personal leave periods)
+		</p>
 		<!-- loop through each leave period -->
 		<div v-for="(leave, index) in internalLeavePeriods" :key="index" :class="$style.leaveItem">
 			<!-- leave start date input -->
