@@ -116,23 +116,33 @@ npm run build
 ---
 
 ### 2. Deploy the Files to Nextcloud
+
+You can deploy the app either by cloning the repository directly on your server or by copying a pre-built directory.
+
+#### Option A: Clone the Repository directly (Recommended for updates)
+You can clone the repository directly into your Nextcloud server's `custom_apps` directory.
+
+1. **Navigate to the custom_apps directory:**
+   * **For Nextcloud AIO (Docker):** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/` (or your custom path like `/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/`)
+   * **For Bare Metal:** `/var/www/nextcloud/custom_apps/`
+
+2. **Clone the repository:**
+   ```bash
+   git clone https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app.git dctistafftimekeepingapp
+   ```
+
+#### Option B: Manual copy / Pre-built deploy
 Once you have the compiled `js/` and `css/` directories, copy the entire `dctistafftimekeepingapp` folder to your Nextcloud server's `custom_apps` directory.
+* **Nextcloud AIO (Docker) Volume Path:** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp`
+* **Bare Metal Path:** `/var/www/nextcloud/custom_apps/dctistafftimekeepingapp`
 
-#### Scenario A: Nextcloud AIO (Docker)
-In a default Nextcloud AIO setup, the custom apps directory on the host is usually inside a Docker volume.
-* **Volume Path on Host:** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/` (or your custom Docker root path, e.g., `/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/`, *this was in my case because I chose a custom path for the Docker volumes (see my setup in detail [here](https://github.com/lukettoOoO/homelab/tree/main/Node-01)))*
-* Copy the files into:
-  `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp`
+---
 
-#### Scenario B: Nextcloud Bare Metal (Native Installation)
-In a native bare-metal setup, Nextcloud is usually installed in the web root.
-* **Directory Path:** `/var/www/nextcloud/custom_apps/` (or `/var/www/html/nextcloud/custom_apps/`)
-* Copy the files into:
-  `/var/www/nextcloud/custom_apps/dctistafftimekeepingapp`
-* **Important:** Ensure the web server user (usually `www-data` or `apache`) has proper ownership of the folder:
-  ```bash
-  sudo chown -R www-data:www-data /var/www/nextcloud/custom_apps/dctistafftimekeepingapp
-  ```
+#### Important note on Permissions (Bare Metal only):
+Ensure the web server user (usually `www-data` or `apache`) has proper ownership of the folder:
+```bash
+sudo chown -R www-data:www-data /var/www/nextcloud/custom_apps/dctistafftimekeepingapp
+```
 
 ---
 
