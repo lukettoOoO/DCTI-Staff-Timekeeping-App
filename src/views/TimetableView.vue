@@ -481,6 +481,17 @@ function deleteCourse(course: Course, event: Event) {
 }
 
 /**
+ * Handles deleting an activity from the edit modal.
+ */
+function handleDeleteFromModal() {
+	if (editingCourse.value) {
+		courseToDelete.value = editingCourse.value
+		showAddModal.value = false
+		showEditScopeModal.value = true
+	}
+}
+
+/**
  * Initializes the activities by fetching them from the database and preparing them for display in the calendar.
  * Also handles the initial import of activities from an Excel sheet.
  * @return {Promise<void>}
@@ -732,6 +743,7 @@ function navigateToUpload() {
 			:valid-days-for-current-week="validDaysForCurrentWeek"
 			:is-saving="isSavingActivity"
 			@save="persistActivity"
+			@delete="handleDeleteFromModal"
 			@close="showAddModal = false" />
 
 		<!-- modal for choosing the edit scope (current week or all weeks) -->

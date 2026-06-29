@@ -22,7 +22,8 @@ const props = defineProps<{
 // 'update:selectedEditScope': updates the selected edit scope in the parent component
 // 'save': saves the activity in the parent component
 // 'close': closes the modal in the parent component
-const emit = defineEmits(['update:activity', 'update:selectedEditScope', 'save', 'close'])
+// 'delete': deletes the activity in the parent component
+const emit = defineEmits(['update:activity', 'update:selectedEditScope', 'save', 'close', 'delete'])
 
 // the activity object, it receives its properties as a prop from the parent component and everytime it is updated,
 // it emits the 'update:activity' event to the parent component, which in turn updates its activity object
@@ -137,6 +138,9 @@ function recalculateDuration() {
 
 			<!-- action buttons for save and cancel -->
 			<div :class="$style.modalActions">
+				<button v-if="editingCourse" class="button error" :disabled="isSaving" @click="$emit('delete')" style="margin-right: auto;">
+					Delete
+				</button>
 				<button class="button primary" :disabled="isSaving" @click="$emit('save')">
 					{{ isSaving ? 'Saving...' : 'Save' }}
 				</button>

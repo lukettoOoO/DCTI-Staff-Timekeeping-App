@@ -103,7 +103,7 @@ dctistafftimekeepingapp/
   * `php-xml`, `php-mbstring`, and `php-json` (these are already standard Nextcloud requirements)
 * **Node.js & npm:** Only required on the build machine (LTS version, e.g. Node.js v24+, npm v11+) to compile the frontend assets.
 
-### 1. Build the Frontend Assets (on your development machine)
+### 1. Build the Frontend
 Run these commands in the project root:
 ```bash
 # Install frontend dependencies

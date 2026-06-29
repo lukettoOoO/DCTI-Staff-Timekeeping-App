@@ -39,6 +39,7 @@ defineEmits([
 					Drag and drop the cards to move them, or drag the edges to resize them.
 					Click on the cards to edit them.
 					Click on any available slots to add new activities or use the "Add Activity" button.
+					Once you edit a recurring activity and you select the option "Current week only", that activity is considered "decoupled" from the recurring series and it will not be affected by future changes to the recurring activity.
 				</p>
 			</div>
 
