@@ -1,887 +1,796 @@
+<!-- This is the main timetable view, where the user can see and manage their activities in the timekeeping schedule
+    This view also interacts with the database, fetching and saving activities. It handles the logic for drag-and-drop
+    for the activity cards and has a function to resize the activity cards.
+-->
 <script setup lang="ts">
 import { ref, onMounted, watch, computed } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import { timeSlots } from '../constants/activities' // used for the manual add modal
+import { isMyCourse } from '../utils/activityUtils' // used to check if an activity belongs to the current user
+import { getWeeksForMonth, getWeekKey, isValidTargetDay } from '../utils/dateUtils' // used to get the weeks for a month and to check if a day is valid
+import { useCalendarState } from '../composables/useCalendarState' // used to manage the calendar state
+import type { Course } from '../utils/activityUtils' // used to define the type of a course
+import { useActivityInteraction } from '../composables/useActivityInteraction' // used to handle the drag, drop, and resize logic for activities
+import CalendarHeader from '../components/TimetableView/CalendarHeader.vue' // handles the calendar header (month, year, week selector)
+import CalendarGrid from '../components/TimetableView/CalendarGrid.vue' // handles the calendar grid
+import NewModal from '../components/TimetableView/NewModal.vue' // handles the modal for adding/editing activities
+import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // handles the modal for selecting scope (current or all weeks)
+import { showToast } from '../utils/toastUtils.ts'
 
-const emit = defineEmits(['coursesImported'])
+// events sent to the parent App.vue component
+const emit = defineEmits([
+	'coursesImported', // sent when activities are successfully imported from the previous step into the calendar and into/from the database
+	'goToDownload', // sent when the user clicks the download button
+	'goToUpload', // sent when the user clicks the upload button
+])
 
-	interface Course {
-        id?: number | string
-		activity: string
-		staff: string
-		location: string
-		type: string
-		day: string
-		start_time: string
-		end_time: string
-		duration_hours: number
+// props received from the parent App.vue component
+const props = defineProps({
+	courses: {
+		type: Array as () => Course[], // array of courses extracted from the timetable
+		default: () => [], // default value is an empty array
+	},
+	user: {
+		type: String, // username of the currently logged in user
+		default: '', // default value is an empty string
+	},
+})
+
+// all calendar state variables and functions managed by the useCalendarState composable
+const {
+	currentMonth, // current selected month in the calendar (0-11)
+	currentYear, // current selected year in the calendar
+	weekOptions, // array of computed week options for the current month
+	safeSelectedWeekIndex, // safe selected week index in the calendar
+	selectedWeek, // computed selected week from the week options and selected week index
+	calendarDays, // array of calendar days for the current week
+	validDaysForCurrentWeek, // array of valid days for the current week
+	monthOptions, // array of month options for the current year
+	yearOptions, // array of year options for the current month
+	handleMonthChange, // handles the month change in the calendar
+	handleYearChange, // handles the year change in the calendar
+	handleWeekChange, // handles the week change in the calendar
+	shiftWeek, // shifts the week by one
+} = useCalendarState()
+
+// general states
+const localCourses = ref<Course[]>([]) // array of all the activities in the calendar and database
+const isImporting = ref(false) // state variable used for synchronisation with the database for imports (for blocking the UI when importing the activities from the previous step)
+const isSavingActivity = ref(false) // state variable used for synchronisation with the database for saving  (blocking the buttons when saving an activity)
+
+// modal and manual add states
+const showAddModal = ref(false) // boolean variable used to show/hide the manual add activity modal
+const showEditScopeModal = ref(false) // boolean variable used to show/hide the edit scope modal
+const editingCourse = ref<Course | null>(null) // keeping track if a an activity is being edited or not
+const selectedEditScope = ref<'current' | 'all'>('current') // selected edit scope
+const isFromDragOrResize = ref(false) // boolean variable used to track if the edit/drag/resize operation was initiated from a drag or resize operation
+const newActivity = ref<Partial<Course>>({ //
+	activity: '',
+	type: 'Curs',
+	location: '',
+	day: 'Monday',
+	start_time: '08:00',
+	end_time: '09:00',
+	duration_hours: 1,
+})
+const courseToDelete = ref<Course | null>(null) //
+
+// activity card drag, drop, and resize logic composable
+const {
+	onDragStart, // called when a drag operation starts
+	onDrop, // called when a drop operation ends
+	handleDragEnd, // called when a drag operation ends
+	handleCourseClick, // called when a activity is clicked
+	initResize, // called when a resize operation starts
+} = useActivityInteraction({
+	checkOverlap: (day, startHour, endHour, excludeCourse) => checkOverlap(day, startHour, endHour, excludeCourse), // used to check for overlapping activities, both in the same week and across weeks when applying changes to all weeks
+	triggerEditScope: (course) => { // called when an edit operation is triggered for an existing activity
+		editingCourse.value = course // setting the course to edit
+		newActivity.value = { ...course } // copying the course to edit to the new activity
+		isFromDragOrResize.value = true // setting the flag to true to indicate that the edit operation was initiated from a drag or resize operation
+		showEditScopeModal.value = true // showing the edit scope modal
+	},
+})
+
+// calendar activities week mapping helper for the activities in the current selected week in the calendar (to avoid iterating through the whole localCourses array each time)
+const currentWeekCoursesMap = computed(() => {
+	const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value) // gets the week key for the current week
+	const map = new Map<string, Course>() // creates a new map to store the current week's activities
+	for (const course of localCourses.value) { // loops through all the activities in the calendar
+		if (course.week_key === currentWeekKey) { // checks if the activity is in the current week
+			map.set(`${course.day}_${course.start_time}`, course) // adds the activity to the map
+		}
+	}
+	return map
+})
+
+/**
+ * Checks if the new activity will overlap with any existing activities when applied to all weeks (previous, current, and next year)
+ * @return boolean - true if there is an overlap, false otherwise
+ */
+function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
+	const targetDay = newActivity.value.day || (editingCourse.value ? editingCourse.value.day : '') // gets the target day
+	if (!targetDay) {
+		return false
 	}
 
-const props = defineProps({
-    courses: {
-        type: Array as () => Course[],
-        default: () => []
-    },
-    user: {
-        type: String,
-        default: ''
-    }
-})
+	const startHour = parseInt(newActivity.value.start_time?.split(':')[0] ?? '0', 10)
+	const endHour = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
 
-const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const timeSlots = [
-    '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
-    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
-    '20:00', '21:00'
-]
+	// build the set of all weeks where the activity will be applied
+	// we apply it to previous, current and next year based on calendar selection
+	const baseYear = currentYear.value
+	const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
+	const targetWeeks = new Set<string>()
 
+	// build the span of weeks over which the edits are being applied based on the span of years
+	for (const year of yearsSpan) {
+		for (let month = 0; month < 12; month++) {
+			const weeks = getWeeksForMonth(year, month)
+			for (let w = 0; w < weeks.length; w++) {
+				if (isValidTargetDay(year, month, w, targetDay)) {
+					targetWeeks.add(getWeekKey(year, month, w))
+				}
+			}
+		}
+	}
+
+	// determine what courses to exclude from the overlap check
+	// if editing/moving/resizing an existing activity, we exclude all instances of this activity series
+	const excludeIds = new Set<number | string>()
+	let parentActivityId: number | string | undefined
+	let hasParent = false
+
+	if (editingCourse.value) {
+		if (editingCourse.value.parent_activity_id !== undefined && editingCourse.value.parent_activity_id !== null) {
+			parentActivityId = editingCourse.value.parent_activity_id // identify the parent activity id of the currently edited activity
+			hasParent = true
+		}
+		if (editingCourse.value.id !== undefined && editingCourse.value.id !== null) {
+			excludeIds.add(editingCourse.value.id) // exclude the currently edited activity
+		}
+	}
+
+	// we also want to exclude the sibling activities in other weeks if we are editing an existing activity.
+	const isSibling = (course: Course): boolean => {
+		// if we're not editing an activity, then no activity can be a sibling
+		if (!editingCourse.value) {
+			return false
+		}
+
+		// match by parent_activity_id if there is a parent
+		if (hasParent) {
+			return course.parent_activity_id === parentActivityId
+		}
+
+		// match by exact id
+		if (course.id !== undefined && course.id !== null && excludeIds.has(course.id)) {
+			return true
+		}
+
+		// fallback: match by name, type, staff, location (ignoring time/day because of drag/resize/edit)
+		return course.activity === editingCourse.value.activity
+               && course.type === editingCourse.value.type
+               && course.staff === editingCourse.value.staff
+               && course.location === editingCourse.value.location
+	}
+
+	// check if there is an overlap in any of the target weeks
+	for (const course of localCourses.value) {
+		// exclude the activity itself (and its other week instances) from the check
+		if (isSibling(course)) {
+			continue
+		}
+
+		// omit activities from different days
+		if (course.day !== targetDay) {
+			continue
+		}
+
+		// omit activities from different weeks
+		if (!course.week_key || !targetWeeks.has(course.week_key)) {
+			continue
+		}
+
+		const cStart = parseInt(course.start_time.split(':')[0] ?? '0', 10)
+		const cEnd = parseInt(course.end_time.split(':')[0] ?? '0', 10)
+
+		// check overlap
+		if (startHour < cEnd && endHour > cStart) {
+			return true
+		}
+	}
+
+	return false
+}
+
+/**
+ * Fetches courses from the database and updates the localCourses ref.
+ */
 async function fetchCoursesFromDB() {
-    if(!props.user) return
+	if (!props.user) {
+		return
+	}
 
-    try {
-        const response = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
-        if(response.data && response.data.activities) {
-            localCourses.value = response.data.activities
-        }
-    } catch(e) {
-        console.error('Error fetching activities from database:', e)
-    }
+	// sends a GET request to the backend to fetch all the activities for the current user
+	try {
+		const response = await axios.get(generateUrl('/apps/dctistafftimekeepingapp/activities'))
+		if (response.data && response.data.activities) {
+			localCourses.value = response.data.activities
+		}
+	} catch (error) {
+		const err = error as { response?: { data?: { error?: string } }; message?: string }
+		const msg = err.response?.data?.error || err.message || 'Unknown error'
+		console.error('Error fetching activities from database:', msg)
+		alert('Could not fetch activities from database! Error: ' + msg)
+	}
 }
 
-function formatHour(timeString?: string) {
-    if(!timeString) 
-        return '';
-    return timeString.split(':')[0];
+/**
+ * Gets the course at the given day and time slot.
+ * @param day - The day of the week (e.g. "Luni", "Marti", "Miercuri", "Joi", "Vineri", "Sambata", "Duminica")
+ * @param time - The start time of the activity in HH:MM format (e.g. "08:00", "09:30", "14:00")
+ * @return The course at the given day and time slot, or undefined if there is no course at the given day and time slot
+ */
+function getCourseAtSlot(day: string, time: string) {
+	return currentWeekCoursesMap.value.get(`${day}_${time}`)
 }
 
-function normalizeText(text: string) {
-    return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-}
-
-function isMyCourse(staffName: string, fullName: string): boolean {
-    if(!staffName || !fullName) return false
-
-    let cleanStaff = staffName.toLowerCase().trim()
-    const titles = ['prof', 'conf', 'acad', 'drd', 's.l', 's.i', 'ș.l', 'ș.i', 'c.d', 's l', 's i', 'ș l', 'ș i', 'sl', 'si', 'as', 'dr', 'cd']
-    
-    let changed = true
-    while(changed) {
-        changed = false
-        for (const t of titles) {
-            if (cleanStaff.startsWith(t)) {
-                const nextChar = cleanStaff[t.length]
-                if (!nextChar || nextChar === ' ' || nextChar === '.') {
-                    cleanStaff = cleanStaff.substring(t.length).trim()
-                    while (cleanStaff.startsWith('.')) {
-                        cleanStaff = cleanStaff.substring(1).trim()
-                    }
-                    changed = true
-                    break
-                }
-            }
-        }
-    }
-
-    const normStaff = normalizeText(cleanStaff)
-    const normUser = normalizeText(fullName)
-
-    const staffParts = normStaff.replace(/\./g, ' ').split(/\s+/).filter(p => p.length > 0)
-    const userParts = normUser.split(/\s+/).filter(p => p.length > 0)
-
-    if(staffParts.length >= 2) {
-        const lastName = staffParts[staffParts.length - 1]
-        const initial = staffParts[0]?.[0]
-        const hasLastNameMatch = userParts.some(p => p === lastName)
-        const hasInitialMatch = !!initial && userParts.some(p => p[0] === initial)
-        return hasLastNameMatch && hasInitialMatch
-    }
-    return normUser.includes(normStaff) || normStaff.includes(normUser)
-}
-
-const activityColors: Record<string, { bg: string, border: string }> = {
-    'Curs': { bg: '#0082c922', border: '#0082c9' },
-    'Seminar': { bg: '#46ba6122', border: '#46ba61' },
-    'Laborator': { bg: '#e2863b22', border: '#e2863b' },
-    'Proiect': { bg: '#9b59b622', border: '#9b59b6' },
-    'cap. A II': { bg: '#f1c40f22', border: '#f1c40f' },
-    'cap. B': { bg: '#1abc9c22', border: '#1abc9c' },
-    'cap. C': { bg: '#e91e6322', border: '#e91e63' },
-    'Deplasare internă': { bg: '#7f8c8d22', border: '#7f8c8d' },
-    'Deplasare externă': { bg: '#34495e22', border: '#34495e' },
-    'Nu se aplică': { bg: '#55555522', border: '#555555' },
-    'Concediu de odihnă': { bg: '#8bc34a22', border: '#8bc34a' },
-    'Concediu medical': { bg: '#e9322d22', border: '#e9322d' },
-    'Concediu fără salariu': { bg: '#9e9e9e22', border: '#9e9e9e' },
-    'Concediu creștere copil': { bg: '#00bcd422', border: '#00bcd4' },
-    'Concediu de maternitate': { bg: '#ff980022', border: '#ff9800' },
-    'Absențe nemotivate': { bg: '#b71c1c22', border: '#b71c1c' }
-}
-
-// function to calculate the height of an activity card based on its duration in hours
-function getCardStyle(course: Course) {
-    const duration = course.duration_hours || 1 // default to 1 hour if duration is not provided
-
-    const colors = activityColors[course.type] || { bg: '#55555522', border: '#555555' }
-
-    return {
-        position: 'absolute' as const,
-        top: '0',
-        left: '0',
-        right: '0',
-        // if activity is one hour, then 100%, if it is two hours, then 200% + 1px for the border between cells
-        height: `calc(${duration * 100}% + ${duration - 1}px)`,
-        zIndex: 10,
-        boxSizing: 'border-box' as const,
-        backgroundColor: colors.bg,
-        borderLeft: `4px solid ${colors.border}`,
-    }
-}
-
-
-// create a list only with current logged in user's courses
-const myCourses = computed(() => {
-    if(!props.user) return []
-    return props.courses.filter(course => isMyCourse(course.staff, props.user))
-})
-
-// logic for manually added activities
-const manualActivities = ref<Course[]>([])
-const allMyActivities = computed(() => {
-    return [...myCourses.value, ...manualActivities.value] 
-})
-
-const availableHours = [
-    '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
-    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', 
-    '20:00', '21:00', '22:00'
-]
-
-const showAddModal = ref(false)
-const editingCourse = ref<Course | null>(null) // keeping track of the course being edited
-const newActivity = ref<Partial<Course>>({
-    activity: '',
-    type: 'Alte activități',
-    location: '',
-    day: 'Monday',
-    start_time: '08:00',
-    end_time: '09:00',
-    duration_hours: 1
-})
-const activityTypes = [
-    'Curs', 'Seminar', 'Laborator', 'Proiect', 'cap. A II', 'cap. B', 'cap. C',
-    'Deplasare internă', 'Deplasare externă', 'Nu se aplică', 'Concediu de odihnă',
-    'Concediu medical', 'Concediu fără salariu', 'Concediu creștere copil',
-    'Concediu de maternitate', 'Absențe nemotivate'
-]
-
-function calculateDuration(start?: string, end?: string): number {
-    if(!start || !end) return 0
-    const startHour = parseInt(start.split(':')[0] ?? '0', 10)
-    const endHour = parseInt(end.split(':')[0] ?? '0', 10)
-    return Math.max(0, endHour - startHour)
-}
-
-function updateModalDuration() {
-    let startH = parseInt(newActivity.value.start_time?.split(':')[0] ?? '0', 10)
-    let endH = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
-    
-    if (startH >= endH) {
-        endH = startH + 1
-        newActivity.value.end_time = endH.toString().padStart(2, '0') + ':00'
-    }
-    
-    newActivity.value.duration_hours = endH - startH
-}
-
+/**
+ * When the user clicks on an empty slot in the calendar, the `openAddModal()` function is called with the day and start time pre-filled based on the clicked slot, and the end time defaulting to one hour later. This provides a convenient way for users to quickly add activities directly from the calendar view.
+ * @param day - The day of the week (e.g. "Luni", "Marti", "Miercuri", "Joi", "Vineri", "Sambata", "Duminica")
+ * @param time - The start time of the activity in HH:MM format (e.g. "08:00", "09:30", "14:00")
+ */
 function openAddModal(day: string, time: string) {
-    const existingCourse = getCourseAtSlot(day, time)
-    if(existingCourse) {
-        openEditModal(existingCourse)
-        return
-    }
+	// if there is an existing activity at the selected slot, open the edit modal
+	const existingCourse = getCourseAtSlot(day, time)
+	if (existingCourse) {
+		openEditModal(existingCourse)
+		return
+	}
 
-    const startHourNum = parseInt(time.split(':')[0] ?? '0', 10)
-    const endHourStr = (startHourNum + 1).toString().padStart(2, '0') + ':00'
+	// calculate the times of the selected slot
+	selectedEditScope.value = 'current'
+	const startHourNum = parseInt(time.split(':')[0] ?? '0', 10)
+	const endHourStr = (startHourNum + 1).toString().padStart(2, '0') + ':00'
 
-    newActivity.value = {
-        activity: '',
-        type: 'Curs',
-        location: '',
-        day: day,
-        start_time: time,
-        end_time: endHourStr,
-        duration_hours: 1,
-        staff: props.user
-    }
-    showAddModal.value = true
+	// reset with the calculated times for the slot
+	newActivity.value = {
+		activity: '',
+		type: 'Curs',
+		location: '',
+		day,
+		start_time: time,
+		end_time: endHourStr,
+		duration_hours: 1,
+		staff: props.user,
+	}
+
+	showAddModal.value = true
 }
 
-// when clicking on an existing activity, open the modal with the details of that activity for editing
+/**
+ * When clicking on an existing activity, open the modal with the details of that activity for editing.
+ * This function also resets the `newActivity` ref with the details of the activity to be edited.
+ * @param course - The course to be edited.
+ */
 function openEditModal(course: Course) {
-    editingCourse.value = course
-    newActivity.value = { ...course }
-    showAddModal.value = true
+	editingCourse.value = course // keep track of the activity being edited
+	selectedEditScope.value = 'current' // default to current week only
+	newActivity.value = { ...course } // reset the newActivity ref with the details of the activity to be edited (create a clone)
+	showAddModal.value = true // open the edit modal
 }
 
-function checkOverlap(day: string, startHour: number, endHour: number, excludeCourse: Course | null = null): boolean {
-    const coursesOnDay = localCourses.value.filter(c => c.day === day && c !== excludeCourse)
-    
-    for (const c of coursesOnDay) {
-        const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
-        const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
-        
-        if (startHour < cEnd && endHour > cStart) {
-            return true
-        }
-    }
-    return false
+/**
+ * Checks if there is an overlap between the given time slot and any of the existing activities in the current week.
+ * @param day - The day of the week (e.g. "Luni", "Marti", "Miercuri", "Joi", "Vineri", "Sambata", "Duminica")
+ * @param startHour - The start hour of the time slot (e.g. 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21)
+ * @param endHour - The end hour of the time slot (e.g. 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22)
+ * @param excludeCourse - The course to exclude from the overlap check (e.g. the currently edited course)
+ * @param targetWeekKey - The key of the week to check (default: the current week key)
+ * @return True if there is an overlap, false otherwise
+ */
+function checkOverlap(day: string, startHour: number, endHour: number, excludeCourse: Course | null = null, targetWeekKey?: string): boolean {
+	// obtain week key
+	const weekToCheck = targetWeekKey || getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
+
+	// check overlaps
+	for (const c of localCourses.value) {
+		if (c.day === day && c !== excludeCourse && c.week_key === weekToCheck) {
+			const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+			const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+
+			// if there is an overlap, return true
+			if (startHour < cEnd && endHour > cStart) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
-async function saveManualActivity() {
-    if(newActivity.value.activity && newActivity.value.type && newActivity.value.start_time && newActivity.value.end_time) {
-        
-        const startHour = parseInt(newActivity.value.start_time.split(':')[0] ?? '0', 10)
-        const endHour = parseInt(newActivity.value.end_time.split(':')[0] ?? '0', 10)
+/**
+ * Persists the new or edited activity to the database by sending a POST request to the backend.
+ * @return True if the activity was persisted successfully, false otherwise
+ */
+async function persistActivity() {
+	// check if the activity is valid
+	if (!newActivity.value.activity || !newActivity.value.type || !newActivity.value.start_time || !newActivity.value.end_time) {
+		alert('Please fill in the activity name, type, and time.')
+		return
+	}
 
-        if (startHour >= endHour) {
-            alert('The end time must be after the start time.')
-            return
-        }
+	const startHour = parseInt(newActivity.value.start_time.split(':')[0] ?? '0', 10)
+	const endHour = parseInt(newActivity.value.end_time.split(':')[0] ?? '0', 10)
 
-        if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
-            alert('This activity overlaps with an existing one on the selected day.')
-            return
-        }
+	if (startHour >= endHour) {
+		alert('The end time must be after the start time.')
+		return
+	}
 
-        try {
-            const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), newActivity.value)
-            
-            if (response.data && response.data.success) {
-                if (!editingCourse.value) {
-                    newActivity.value.id = response.data.activity_id
-                    localCourses.value.push({ ...newActivity.value } as Course)
-                } else {
-                    const index = localCourses.value.findIndex(c => c === editingCourse.value)
-                    if(index !== -1) {
-                        localCourses.value[index] = { ...newActivity.value } as Course
-                    }
-                }
-            }
+	if (selectedEditScope.value === 'current') {
+		if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
+			alert('This activity overlaps with an existing one on the selected day.')
+			return
+		}
+	} else if (selectedEditScope.value === 'all') {
+		if (hasOverlapAcrossWeeksWhenApplyingToAll()) {
+			// window.confirm returns true or false whether the user confirmed or not
+			const shouldOverwrite = window.confirm('Activity may overlap with activities in other weeks. Those activities will be overwritten with this one.')
+			// if the user confirmed, continue with the activity persistence, otherwise return
+			if (!shouldOverwrite) {
+				return
+			}
+		}
+	}
 
-            showAddModal.value = false
-            editingCourse.value = null
-        } catch (error) {
-            alert("Could not save the activity in Database!")
-            console.error(error)
-        }
+	// show loading state
+	isSavingActivity.value = true
 
-    } else {
-        alert('Please fill in Activity Name, Type, and Time!')
-    }
+	try {
+		const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
+
+		// if creating a NEW activity and applying to ALL weeks
+		if (!editingCourse.value && selectedEditScope.value === 'all') {
+			const coursesToBulkSave: Course[] = []
+			const baseYear = currentYear.value
+			const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
+			// all recurring activities have the same parent activity id
+			const parentActivityId = Math.floor(Math.random() * 1000000000)
+
+			// build the list based on the recurring activity in the span of this year, previous year and next year based on the current year
+			for (const year of yearsSpan) {
+				for (let month = 0; month < 12; month++) {
+					const weeksCount = getWeeksForMonth(year, month).length
+					for (let w = 0; w < weeksCount; w++) {
+						if (isValidTargetDay(year, month, w, newActivity.value.day!)) {
+							const weekKey = getWeekKey(year, month, w)
+							coursesToBulkSave.push({
+								...newActivity.value,
+								id: undefined,
+								week_key: weekKey,
+								parent_activity_id: parentActivityId,
+								edit_scope: 'all',
+							} as Course)
+						}
+					}
+				}
+			}
+
+			// save in bulk (or update)
+			await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
+			await fetchCoursesFromDB() // resync fresh IDs
+
+			showAddModal.value = false
+			showEditScopeModal.value = false
+			editingCourse.value = null
+			return
+		}
+
+		const payload = {
+			...newActivity.value,
+			week_key: currentWeekKey,
+			edit_scope: selectedEditScope.value,
+		}
+
+		// save single activity (or update)
+		const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), payload)
+
+		if (response.data && response.data.success) {
+			// always sync freshly from database to prevent any visual UI mismatches
+			await fetchCoursesFromDB()
+		}
+
+		showAddModal.value = false
+		showEditScopeModal.value = false
+		editingCourse.value = null
+		isFromDragOrResize.value = false
+	} catch (error) {
+		const err = error as { response?: { data?: { error?: string } }; message?: string }
+		const msg = err.response?.data?.error || err.message || 'Unknown error'
+		alert('Could not save the activity in the database. Error: ' + msg)
+		console.error(error)
+	} finally {
+		isSavingActivity.value = false
+	}
 }
 
-async function deleteCourse(courseToDelete: Course, event: Event) {
-    event.stopPropagation()
-
-    if(confirm(`Are you sure you want to delete the activity "${courseToDelete.activity}"?`)) {
-        try {
-            if(courseToDelete.id !== undefined && courseToDelete.id !== null) {
-                // if course is from the db, delete also from backend
-                await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
-            }
-
-            const index = localCourses.value.findIndex(c => c === courseToDelete)
-            if(index !== -1) {
-                localCourses.value.splice(index, 1)
-            }
-
-        } catch (error) {
-            console.error('Error deleting course:', error)
-            alert("Could not delete the activity from Database!")
-        }
-    }
+/**
+ * Updates the current edit scope and either calls executeDelete() (if a course is deleted) or persistActivity() (if an activity is being added/edited)
+ * @param scope - The scope of the edit operation
+ */
+async function confirmEditScope(scope: 'current' | 'all') {
+	selectedEditScope.value = scope
+	if (courseToDelete.value) {
+		await executeDelete(scope)
+	} else {
+		await persistActivity()
+	}
 }
 
-// calendar courses
-const localCourses = ref<Course[]>([])
+async function executeDelete(scope: 'current' | 'all') {
+	isSavingActivity.value = true
+	try {
+		const course = courseToDelete.value!
+		if (course.id !== undefined && course.id !== null && !String(course.id).startsWith('temp-')) {
+			// if course is from the db, delete also from backend
+			await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${course.id}&scope=${scope}`))
+		}
 
+		// Just fetch courses to refresh the grid properly and cleanly sync with backend state
+		await fetchCoursesFromDB()
+
+		showEditScopeModal.value = false
+		courseToDelete.value = null
+	} catch (error) {
+		const err = error as { response?: { data?: { error?: string } }; message?: string }
+		const msg = err.response?.data?.error || err.message || 'Unknown error'
+		console.error('Error deleting course:', msg)
+		alert('Could not delete the activity from Database! Error: ' + msg)
+	} finally {
+		isSavingActivity.value = false
+	}
+}
+
+/**
+ * Closes the edit scope modal, resetting the values of the course that was to be deleted or added/edited.
+ */
+function cancelEditScope() {
+	showEditScopeModal.value = false
+	if (courseToDelete.value) {
+		courseToDelete.value = null
+	} else if (isFromDragOrResize.value) {
+		isFromDragOrResize.value = false
+		editingCourse.value = null
+		fetchCoursesFromDB() // revert UI changes from drag/resize
+	}
+}
+
+/**
+ * Deletes the given course and shows a confirm message that this activity will be deleted from the database if the user confirms the action
+ * @param course - The course to delete
+ * @param event - The event that triggered the deletion (used to prevent the event from propagating to other elements)
+ */
+function deleteCourse(course: Course, event: Event) {
+	// stop propagation to prevent rendering of the edit modal
+	event.stopPropagation()
+
+	courseToDelete.value = course
+	showEditScopeModal.value = true
+}
+
+/**
+ * Handles deleting an activity from the edit modal.
+ */
+function handleDeleteFromModal() {
+	if (editingCourse.value) {
+		courseToDelete.value = editingCourse.value
+		showAddModal.value = false
+		showEditScopeModal.value = true
+	}
+}
+
+/**
+ * Initializes the activities by fetching them from the database and preparing them for display in the calendar.
+ * Also handles the initial import of activities from an Excel sheet.
+ * @return {Promise<void>}
+ */
 async function initializeCourses() {
-    if (!props.user) {
-        localCourses.value = []
-        return
-    }
-    
-    await fetchCoursesFromDB()
+	if (!props.user) {
+		localCourses.value = []
+		return
+	}
 
-    if(props.courses && props.courses.length > 0) {
-        const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
-        
-        let skippedCount = 0
+	await fetchCoursesFromDB()
 
-        for(const ec of myExcelCourses) {
-            const isDuplicate = localCourses.value.find(c => 
-                c.activity === ec.activity &&
-                c.type === ec.type &&
-                c.location === ec.location &&
-                c.day === ec.day &&
-                c.start_time === ec.start_time &&
-                c.end_time === ec.end_time
-            )
+	// activities from parent component for initial import of courses from excel sheet
+	if (props.courses && props.courses.length > 0) {
+		isImporting.value = true
+		// allow UI to render the loading modal before doing heavy synchronous array operations
+		await new Promise(resolve => setTimeout(resolve, 50))
 
-            if(!isDuplicate) {
-                const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10)
-                const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10)
+		const myExcelCourses = props.courses.filter(course => isMyCourse(course.staff, props.user))
 
-                if (checkOverlap(ec.day, startHour, endHour)) {
-                    skippedCount++
-                    console.warn(`Sărit peste cursul din Excel (suprapunere): ${ec.activity} - ${ec.day} ${ec.start_time}`)
-                    continue
-                }
+		let skippedCount = 0
+		const coursesToBulkSave: Course[] = []
 
-                try {
-                    const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), ec)
-                    if(resp.data && resp.data.success) {
-                        ec.id = resp.data.activity_id
-                        localCourses.value.push(ec)
-                    }
-                } catch (error) {
-                    console.error('Error saving course:', error)
-                }
-            }
-        }
+		const baseYear = currentYear.value
+		const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
 
-        if (skippedCount > 0) {
-            alert(`${skippedCount} activity/activities from the Excel file were skipped because they overlap with existing activities in your timetable.`)
-        }
+		// pre-group existing courses by week for O(1) lookup during bulk generation
+		const coursesByWeek = new Map<string, Course[]>()
+		for (const c of localCourses.value) {
+			const key = c.week_key!
+			if (!coursesByWeek.has(key)) coursesByWeek.set(key, []) // this is a check to see if the key already exists in the map; if it does not, it will create a new entry in the map with the given key and an empty array as the value; if it does exist, it will do nothing
+            coursesByWeek.get(key)!.push(c) // this pushes the current course into the array associated with the given key
+		}
 
-        emit('coursesImported')
-    }
+		// this is a map where the keys are the days of the week and the values are the week keys for that day
+		const validWeeksByDay = new Map<string, string[]>()
+		const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] // this is an array of the days of the week
+		for (const day of daysOfWeek) { // this loops through the days of the week
+			const weeksForDay: string[] = [] // this is an array of the week keys for that day
+			for (const year of yearsSpan) { // this is an array of the years to check
+				for (let month = 0; month < 12; month++) { // this loops through the months of the year
+					const weeksCount = getWeeksForMonth(year, month).length // this gets the number of weeks in the current month
+					for (let w = 0; w < weeksCount; w++) { // this loops through the weeks of the current month
+						if (isValidTargetDay(year, month, w, day)) { // this checks if the current week is a valid target day
+							weeksForDay.push(getWeekKey(year, month, w)) // this pushes the current week key into the weeksForDay array
+						}
+					}
+				}
+			}
+			validWeeksByDay.set(day, weeksForDay) // this sets the current day as a key in the validWeeksByDay map with the value of weeksForDay
+		}
+
+		for (const ec of myExcelCourses) {
+			const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10) // this parses the start time of the course and converts it to an integer
+			const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10) // this parses the end time of the course and converts it to an integer
+			const parentActivityId = Math.floor(Math.random() * 1000000000) // this generates a random group ID for the course
+
+			const targetWeeks = validWeeksByDay.get(ec.day) || [] // this gets the week keys for the current day
+
+			// this loops through all the valid weeks for the current day, checking for duplicate courses and overlaps, creating the courses if no overlaps are found
+			for (const weekKey of targetWeeks) {
+				const weekCourses = coursesByWeek.get(weekKey) || []
+
+				// verify duplicates
+				const isDuplicate = weekCourses.find(c =>
+					c.activity === ec.activity
+                    && c.type === ec.type
+                    && c.location === ec.location
+                    && c.day === ec.day
+                    && c.start_time === ec.start_time
+                    && c.end_time === ec.end_time,
+				)
+
+				// verify overlaps
+				if (!isDuplicate) {
+					let hasOverlap = false
+					for (const c of weekCourses) {
+						if (c.day === ec.day) {
+							const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+							const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+							if (startHour < cEnd && endHour > cStart) {
+								hasOverlap = true
+								break
+							}
+						}
+					}
+
+					// skip if overlapping
+					if (hasOverlap) {
+						skippedCount++
+					} else {
+						// remove inherited ID to avoid updating the same DB entry thousands of times
+						const payload = { ...ec, id: undefined, week_key: weekKey, parent_activity_id: parentActivityId }
+						coursesToBulkSave.push(payload) // this adds the payload to the coursesToBulkSave array
+						// add to local immediately to prevent intra-bulk overlapping
+						localCourses.value.push({ ...payload, id: 'temp-' + Math.random() }) // this adds the payload to the localCourses array with a temporary ID
+						weekCourses.push(payload as Course) // this adds the payload to the weekCourses array
+						if (!coursesByWeek.has(weekKey)) {
+							coursesByWeek.set(weekKey, weekCourses) // this sets the current week key as a key in the coursesByWeek map with the value of weekCourses
+						}
+					}
+				}
+			}
+		}
+
+		// save activities
+		if (coursesToBulkSave.length > 0) {
+			try {
+				const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
+				if (resp.data && resp.data.success) {
+					// refetch from database to secure actual database IDs instead of temporary ones
+					await fetchCoursesFromDB()
+				}
+			} catch (error) {
+				const err = error as { response?: { data?: { error?: string } }; message?: string }
+				const msg = err.response?.data?.error || err.message || 'Unknown error'
+				console.error('Error saving courses in bulk:', msg)
+				alert('Could not import some courses. Error: ' + msg)
+			}
+		}
+
+		if (skippedCount > 0) {
+			showToast('Some activity occurrences from the Excel file were skipped because they overlap with existing activities in your timetable.')
+		}
+
+		isImporting.value = false
+		emit('coursesImported')
+	}
 }
 
 // when page is loaded, initialize the calendar with the courses of the logged in user
 onMounted(() => {
-    initializeCourses()
+	initializeCourses()
 })
 
 // if user changes (logs out and another logs in), courses are being updated
 watch(() => props.user, () => {
-    initializeCourses()
+	initializeCourses()
 })
 
-function getCourseAtSlot(day: string, time: string) {
-    return localCourses.value.find((course: Course) => course.day === day && course.start_time === time)
-}
-
+/**
+ * Opens the add activity modal with the given day and start time pre-filled based on the clicked slot, and the end time defaulting to one hour later. This provides a convenient way for users to quickly add activities directly from the calendar view.
+ */
 function openGenericAddModal() {
-    editingCourse.value = null
-    newActivity.value = {
-        activity: '',
-        type: 'Curs',
-        location: '',
-        day: 'Monday',
-        start_time: '08:00',
-        end_time: '09:00',
-        duration_hours: 1,
-        staff: props.user
-    }
-    showAddModal.value = true
+	editingCourse.value = null // to let the template know we are not in editing mode
+	selectedEditScope.value = 'current' // default to current week
+	newActivity.value = { // default values for input fields
+		activity: '',
+		type: 'Curs',
+		location: '',
+		day: validDaysForCurrentWeek.value[0] || 'Monday',
+		start_time: '08:00',
+		end_time: '09:00',
+		duration_hours: 1,
+		staff: props.user,
+	}
+	showAddModal.value = true // show the modal
 }
 
-// activity card drag and drop logic
-const draggedCourse = ref<Course | null>(null)
-
-function onDragStart(event: DragEvent, course: Course) {
-    draggedCourse.value = course
-    if(event.dataTransfer) {
-        event.dataTransfer.effectAllowed = 'move'
-    }
+/**
+ * Handles the click event on a course in the calendar grid.
+ * Calls the shared `handleCourseClick` function with `openEditModal` as the callback.
+ * @param course Course - The course that was clicked on.
+ */
+function onCourseClick(course: Course) {
+	handleCourseClick(course, openEditModal) // open edit modal
 }
 
-async function onDrop(event: DragEvent, newDay: string, newTime: string) {
-    if(!draggedCourse.value) return
-
-    const course = draggedCourse.value;
-    const startHourNum = parseInt(newTime.split(':')[0] || '0', 10)
-    const duration = course.duration_hours || 1
-    const endHourNum = startHourNum + duration
-
-    if (checkOverlap(newDay, startHourNum, endHourNum, course)) {
-        alert('Cannot move here. The activity overlaps with an existing one.')
-        draggedCourse.value = null
-        return
-    }
-
-    // update activity
-    course.day = newDay
-    course.start_time = newTime
-    course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
-
-    // update database
-    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
-
-    draggedCourse.value = null;
-}
-
-// activity card resize logic
-const isResizing = ref(false)
-const resizingCourse = ref<Course | null>(null)
-const startY = ref(0)
-const initialDuration = ref(0)
-const resizeDirection = ref<'top' | 'bottom'>('bottom')
-const initialStartTimeHour = ref(0)
-const wasResized = ref(false)
-const hoveredCell = ref<string | null>(null)
-
-function handleCourseClick(course: Course) {
-    if (wasResized.value) {
-        wasResized.value = false
-        return
-    }
-    openEditModal(course)
-}
-
-function initResize(course: Course, event: MouseEvent, direction: 'top' | 'bottom' = 'bottom') {
-    isResizing.value = true
-    resizingCourse.value = course
-    startY.value = event.clientY
-    initialDuration.value = course.duration_hours || 1
-    resizeDirection.value = direction
-    initialStartTimeHour.value = parseInt(course.start_time.split(':')[0] || '0', 10)
-
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-}
-
-function onMouseMove(event: MouseEvent) {
-    if(!isResizing.value || !resizingCourse.value) return
-
-    wasResized.value = true
-
-    const deltaY = event.clientY - startY.value
-    const hoursAdded = Math.round(deltaY / 81)
-
-    if (resizeDirection.value === 'bottom') {
-        let newDuration = initialDuration.value + hoursAdded
-        if(newDuration < 1) newDuration = 1 
-        
-        const startH = initialStartTimeHour.value
-        const endH = startH + newDuration
-
-        if (!checkOverlap(resizingCourse.value.day, startH, endH, resizingCourse.value)) {
-            resizingCourse.value.duration_hours = newDuration
-        }
-
-    } else {
-        let newDuration = initialDuration.value - hoursAdded
-        let newStartHour = initialStartTimeHour.value + hoursAdded
-        
-        if (newDuration < 1) {
-            newDuration = 1
-            newStartHour = initialStartTimeHour.value + initialDuration.value - 1
-        }
-        if (newStartHour < 8) {
-            newStartHour = 8
-            newDuration = initialDuration.value + (initialStartTimeHour.value - 8)
-        }
-        
-        const endH = newStartHour + newDuration
-        
-        if (!checkOverlap(resizingCourse.value.day, newStartHour, endH, resizingCourse.value)) {
-            resizingCourse.value.duration_hours = newDuration
-            resizingCourse.value.start_time = newStartHour.toString().padStart(2, '0') + ':00'
-        }
-    }
-}
-
-async function onMouseUp(event: MouseEvent) {
-    if(!resizingCourse.value)
-        return
-
-    const course = resizingCourse.value
-    isResizing.value = false
-
-    window.removeEventListener('mousemove', onMouseMove)
-    window.removeEventListener('mouseup', onMouseUp)
-
-    // set new end time
-    const startHourNum = parseInt(course.start_time.split(':')[0] || '0', 10)
-    const endHourNum = startHourNum + (course.duration_hours || 1)
-    course.end_time = endHourNum.toString().padStart(2, '0') + ':00'
-
-    // save to database
-    await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), course)
-    
-    resizingCourse.value = null
-    
-    // setting a small timeout so the click event that triggers immediately after mouseup can detect that we just finished resizing and prevent the modal from opening
-    setTimeout(() => {
-        wasResized.value = false
-    }, 50)
-}
-
-function handleDragEnd() {
-    draggedCourse.value = null;
-    hoveredCell.value = null;
-}
-
+/**
+ * Resets the calendar by deleting all activities from the database.
+ * It first prompts the user for confirmation and then sends a DELETE request to the server to remove all activities.
+ * If the deletion is successful, it updates the localCourses ref.
+ * @return Promise<void>
+ */
 async function resetCalendar() {
-    if (confirm("Are you sure?\n\nThis will permanently delete all activities from your personal calendar.")) {
-        try {
-            const response = await axios.delete(generateUrl('/apps/dctistafftimekeepingapp/activities/delete-all'))
-            if (response.data && response.data.success) {
-                localCourses.value = []
-            }
-        } catch (error) {
-            console.error('Error resetting calendar:', error)
-            alert("Could not reset the calendar!")
-        }
-    }
+	if (confirm('Are you sure?\n\nThis will permanently delete all activities from your personal calendar.')) {
+		try {
+			const response = await axios.delete(generateUrl('/apps/dctistafftimekeepingapp/activities/delete-all'))
+			if (response.data && response.data.success) {
+				localCourses.value = []
+			}
+		} catch (error) {
+			console.error('Error resetting calendar:', error)
+			alert('Could not reset the calendar!')
+		}
+	}
 }
 
+/**
+ * Navigates to the download tab by emitting the goToDownload event with the current month and year.
+ * @return void
+ */
+function navigateToDownload() {
+	emit('goToDownload', {
+		month: currentMonth.value,
+		year: currentYear.value,
+	})
+}
+
+/**
+ * Navigates to the upload tab by emitting the goToUpload event.
+ * @return void
+ */
+function navigateToUpload() {
+	emit('goToUpload')
+}
 </script>
 
 <template>
-    <div :class="$style.calendarContainer">
-        <div :class="$style.header">
-            <div>
-                <h2>Personal Timetable View</h2>
-                <p>User: <strong>{{ props.user }}</strong></p>
-                <p style="color: #888; font-size: 13px; max-width: 600px; margin-top: 4px;">
-                    ⓘ <strong>Info:</strong> This is your permanently saved calendar.
-                    Drag and drop the cards to move them, or drag the edges to resize them.
-                    Click on the cards to edit them.
-                    Click on any available slots to add new activities or use the "Add Activity" button.
-                </p>
-            </div>
-            
-            <div :class="$style.headerActions">
-                <button class="button error" @click="resetCalendar" style="font-weight: bold;">
-                     Reset
-                </button>
-                <button class="button primary" @click="openGenericAddModal" :class="$style.mainAddButton">
-                    &plus; Add Activity
-                </button>                
-            </div>
-        </div>
+	<div :class="$style.calendarContainer">
+		<!-- calendar header handles month, year, and week navigation -->
+		<CalendarHeader
+			:user="props.user"
+			:current-month="currentMonth"
+			:current-year="currentYear"
+			:safe-selected-week-index="safeSelectedWeekIndex"
+			:month-options="monthOptions"
+			:year-options="yearOptions"
+			:week-options="weekOptions"
+			:selected-week="selectedWeek"
+			@reset-calendar="resetCalendar"
+			@open-add-modal="openGenericAddModal"
+			@go-to-download="navigateToDownload"
+			@go-to-upload="navigateToUpload"
+			@change-month="handleMonthChange"
+			@change-year="handleYearChange"
+			@change-week="handleWeekChange"
+			@shift-week="shiftWeek" />
 
-        <div :class="$style.gridWrapper">
-            <table :class="$style.calendarTable">
-                <thead>
-                    <tr>
-                        <th :class="$style.timeColumn">Hour \ Day</th>
-                        <th v-for="day in daysOfWeek" :key="day" :class="$style.dayColumn">
-                            {{ day }}
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="time in timeSlots" :key="time">
-                        <td :class="$style.timeLabel">{{ time }}</td>
-                        <!-- for each day at current time slot, display a cell-->
-                         <td 
-                            v-for="day in daysOfWeek" 
-                            :key="day" 
-                            :class="[$style.calendarCell, hoveredCell === day + time ? $style.calendarCellHovered : '']"
-                            @click="openAddModal(day, time)"
-                            @mouseenter="hoveredCell = day + time"
-                            @mouseleave="hoveredCell = null"
-                            @dragenter.prevent="hoveredCell = day + time"
-                            @dragover.prevent
-                            @drop="onDrop($event, day, time); hoveredCell = null"
-                         >
-                            
-                            <!-- if there is an activity at this time slot, display it -->
-                             <div 
-                                v-if="getCourseAtSlot(day, time)" 
-                                :class="$style.courseCard"
-                                :style="getCardStyle(getCourseAtSlot(day, time)!)"
-                                draggable="true"
-                                @dragstart="onDragStart($event, getCourseAtSlot(day, time)!); hoveredCell = null"
-                                @dragend="handleDragEnd"
-                                @click.stop="handleCourseClick(getCourseAtSlot(day, time)!)"
-                             >
-                                <div
-                                    :class="$style.resizeHandleTop"
-                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day, time)!, $event, 'top')"
-                                ></div>
-                                <span :class="$style.deleteBtn" @click="deleteCourse(getCourseAtSlot(day, time)!, $event)">✖</span>
-                                <strong>{{ getCourseAtSlot(day, time)?.activity }}</strong>
-                                <span style="font-size: 11px; font-weight: bold; margin-bottom: 2px;">
-                                    ⏲ {{ formatHour(getCourseAtSlot(day, time)?.start_time) }} - {{ formatHour(getCourseAtSlot(day, time)?.end_time) }}
-                                </span>
-                                <span>{{ getCourseAtSlot(day, time)?.type }}</span>
-                                <span style="font-size: 10px; color: #a1a1a1;">{{ getCourseAtSlot(day, time)?.location }}</span>
+		<!-- calendar grid shows days and activity cards -->
+		<CalendarGrid
+			:calendar-days="calendarDays"
+			:time-slots="timeSlots"
+			:get-course-at-slot="getCourseAtSlot"
+			@open-add-modal="openAddModal"
+			@course-click="onCourseClick"
+			@course-delete="deleteCourse"
+			@drag-start="onDragStart"
+			@drag-end="handleDragEnd"
+			@drop="onDrop"
+			@resize-start="initResize" />
 
-                                <div
-                                    :class="$style.resizeHandle"
-                                    @mousedown.prevent.stop="initResize(getCourseAtSlot(day, time)!, $event, 'bottom')"
-                                ></div>
-                             </div>
+		<!-- modal for adding or editing an activity -->
+		<NewModal
+			v-model:activity="newActivity"
+			v-model:selected-edit-scope="selectedEditScope"
+			:show="showAddModal"
+			:editing-course="!!editingCourse"
+			:valid-days-for-current-week="validDaysForCurrentWeek"
+			:is-saving="isSavingActivity"
+			@save="persistActivity"
+			@delete="handleDeleteFromModal"
+			@close="showAddModal = false" />
 
-                         </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <div v-if="showAddModal" :class="$style.modalOverlay">
-            <div :class="$style.modalContent">
-                <h3>{{ editingCourse ? 'Edit Activity' : 'Add Activity' }}</h3>
-                
-                <div :class="$style.inputGroup">
-                    <label>Activity Name:</label>
-                    <input type="text" v-model="newActivity.activity" placeholder="e.g. Consultații" />
-                </div>
+		<!-- modal for choosing the edit scope (current week or all weeks) -->
+		<EditScopeModal
+			:show="showEditScopeModal"
+			:course-to-delete="!!courseToDelete"
+			:is-saving="isSavingActivity"
+			@confirm="confirmEditScope"
+			@cancel="cancelEditScope" />
 
-                <div :class="$style.inputGroup">
-                    <label>Location:</label>
-                    <input type="text" v-model="newActivity.location" placeholder="e.g. B515" />
-                </div>
-
-                <div :class="$style.inputGroup">
-                    <label>Activity Type:</label>
-                    <select v-model="newActivity.type">
-                        <option v-for="t in activityTypes" :key="t" :value="t">{{ t }}</option>
-                    </select>
-                </div>
-
-                <div style="display: flex; gap: 8px; margin-top: 16px;">
-                    <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
-                        <label>Day:</label>
-                        <select v-model="newActivity.day">
-                            <option v-for="d in daysOfWeek" :key="d" :value="d">{{ d }}</option>
-                        </select>
-                    </div>
-
-                    <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
-                        <label>Start Time:</label>
-                        <select v-model="newActivity.start_time" @change="updateModalDuration">
-                            <option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-                        </select>
-                    </div>
-
-                    <div :class="$style.inputGroup" style="margin-top: 0; flex: 1;">
-                        <label>End Time:</label>
-                        <select v-model="newActivity.end_time" @change="updateModalDuration">
-                            <option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div :class="$style.inputGroup">
-                    <label>Duration (hours):</label>
-                    <input type="number" v-model="newActivity.duration_hours" readonly disabled/>
-                </div>
-
-                <div :class="$style.modalActions">
-                    <button class="button primary" @click="saveManualActivity">Save</button>
-                    <button class="button" @click="showAddModal = false">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
+		<!-- loading overlay shown during spreadsheet import -->
+		<div v-if="isImporting" :class="$style.modalOverlay">
+			<div :class="$style.modalContent" style="text-align: center;">
+				<h3>Importing Timetable...</h3>
+				<p>Generating your calendar, please wait.</p>
+			</div>
+		</div>
+	</div>
 </template>
 
 <style module>
+/* main container wrapper */
 .calendarContainer {
     padding: 24px;
     max-width: 1400px;
     margin: 0 auto;
 }
 
-.header {
-    margin-bottom: 24px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.mainAddButton {
-    font-size: 14px;
-    font-weight: 600;
-    padding: 8px 16px;
-    border-radius: 4px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.gridWrapper {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    background-color: var(--color-main-background, #fff);
-}
-
-.calendarTable {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    min-width: 800px;
-}
-
-.calendarTable th, .calendarTable td {
-    border: 1px solid var(--color-border-dark, #555);
-}
-
-.calendarTable th {
-    padding: 8px;
-    background-color: var(--color-background-dark, #f5f5f5);
-    text-align: center;
-    font-weight: bold;
-    height: 40px;
-}
-
-.timeColumn {
-    width: 100px;
-    background-color: var(--color-background-dark, #f5f5f5);
-}
-
-.timeLabel {
-    padding: 8px;
-    text-align: center;
-    font-weight: bold;
-    color: var(--color-text-maxcontrast, #333);
-    background-color: var(--color-background-dark, #f5f5f5);
-}
-
-.dayColumn {
-    width: calc((100% - 100px) / 7);
-}
-
-.calendarCell {
-    height: 80px;
-    position: relative;
-    background-color: #27272e;
-    padding: 0;
-    cursor: pointer;
-    transition: box-shadow 0.2s ease;
-}
-
-.calendarCellHovered {
-    box-shadow: inset 0 0 0 2px var(--color-primary, #0082c9); 
-    background-color: #2c2c35;
-}
-
-.courseCard {
-    /*background-color: var(--color-primary-light, #0082c922);*/
-    /*border-left: 4px solid var(--color-primary, #0082c9);*/
-    border-radius: 4px;
-    font-size: 12px;
-    flex-direction: column;
-    gap: 4px;
-    display: flex;
-    padding: 8px;
-    width: 100%;
-    overflow-y: auto; 
-    overflow-x: hidden;
-    word-break: break-word;
-    position: relative;
-    white-space: normal; 
-    overflow-wrap: break-word;
-}
-
-.deleteBtn {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: bold;
-    color: var(--color-error, #e9322d);
-    background: rgba(255, 255, 255, 0.8);
-    border-radius: 50%;
-    width: 20px;
-    height: 20px;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-    z-index: 20;
-}
-
-.courseCard:hover .deleteBtn {
-    display: flex; 
-}
-
-.deleteBtn:hover {
-    background: var(--color-error, #e9322d);
-    color: #fff;
-}
-
+/* fixed overlay background mask */
 .modalOverlay {
     position: fixed;
-    top: 0; left: 0; width: 100vw; height: 100vh;
+    top: 0; left: 0; right: 0; bottom: 0;
     background: rgba(0,0,0,0.5);
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    z-index: 10000;
 }
 
+/* modal content wrapper */
 .modalContent {
-    background: var(--color-main-background, #181822);
+    background: var(--color-main-background, #fff);
     padding: 24px;
-    border-radius: 8px;
-    width: 400px;
-    border: 1px solid var(--color-border, #444);
-    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-}
-
-.inputGroup {
-    margin-top: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.inputGroup input, .inputGroup select {
+    border-radius: var(--border-radius-large, 8px);
+    max-width: 400px;
     width: 100%;
-    box-sizing: border-box;
-    padding: 8px;
-    border-radius: 4px;
-    border: 1px solid var(--color-border, #444);
-    background: var(--color-background-dark, #27272e);
-    color: var(--color-main-text, #fff);
-}
-
-.modalActions {
-    display: flex;
-    gap: 12px;
-    margin-top: 24px;
-    justify-content: flex-end;
-}
-
-.resizeHandle {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 8px;
-    cursor: ns-resize;
-    background-color: transparent;
-    border-radius: 0 0 4px 4px;
-    z-index: 30;
-}
-
-.resizeHandle:hover {
-    background-color: var(--color-primary, #0082c9);
-}
-
-.resizeHandleTop {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 8px;
-    cursor: ns-resize;
-    background-color: transparent;
-    border-radius: 4px 4px 0 0;
-    z-index: 30;
-}
-
-.resizeHandleTop:hover {
-    background-color: var(--color-primary, #0082c9);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    text-align: center;
 }
 </style>

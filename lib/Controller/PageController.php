@@ -5,264 +5,48 @@ declare(strict_types=1);
 namespace OCA\DCTIStaffTimekeepingApp\Controller;
 
 use OCA\DCTIStaffTimekeepingApp\AppInfo\Application;
-use OCA\DCTIStaffTimekeepingApp\Data\TimetableDataService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
-use OCP\IUserSession;
-use OCA\DCTIStaffTimekeepingApp\Data\UserDataService;
-use OCP\AppFramework\Http\TextPlainResponse;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
-use OCP\Http\Client\IClientService;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\AppFramework\Services\IInitialState;
-use OCP\ITempManager;
-use OCP\AppFramework\Http\DataResponse;
-use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
-use OCA\DCTIStaffTimekeepingApp\Service\ActivityService;
-use Punic\Data;
 
-// handles the main user interface and HTTP requests
-
+/**
+ * This class handles requests for rendering the main page of the app.
+ * It uses the `TemplateResponse` class to render the frontend vue app.
+ * It uses the `EventDispatcher` class to dispatch an event to render the reference sidebar if needed.
+ */
 class PageController extends Controller {
-	private IUserSession $userSession; // logged in user
-	private UserDataService $userDataService; // custom class for user data extraction
-	private IClientService $clientService;
-	private TimetableDataService $timetableDataService;
 	private IEventDispatcher $eventDispatcher;
-	private IInitialState $initialStateService;
-	private ITempManager $tempManager;
-	private ActivityService $activityService;
 
+	/**
+	 * Constructs the controller class and injects the services
+	 * @param string $appName - the name of the application
+	 * @param IRequest $request - requests interface; provides information about the current request
+	 * @param IEventDispatcher $eventDispatcher - event dispatcher interface; provides a way to dispatch events
+	 */
 	public function __construct(
 		string $appName, 
 		IRequest $request,
-		IUserSession $userSession,
-		UserDataService $userDataService,
-		IClientService $clientService,
-		TimetableDataService $timetableDataService,
-		IEventDispatcher $eventDispatcher,
-		IInitialState $initialStateService,
-		ITempManager $tempManager,
-		ActivityService $activityService) {
+		IEventDispatcher $eventDispatcher) {
 			parent::__construct($appName, $request);
-			$this->userSession = $userSession;
-			$this->userDataService = $userDataService;
-			$this->clientService = $clientService;
-			$this->timetableDataService = $timetableDataService;
 			$this->eventDispatcher = $eventDispatcher;
-			$this->initialStateService = $initialStateService;
-			$this->tempManager = $tempManager;
-			$this->activityService = $activityService;
 	}
 
-	/**
-	 * get activities using GET request
-	 * @NoCSRFRequired
-	 * @NoAdminRequired
-	 */
-	#[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'GET', url: '/activities')]
-	public function getActivities(): DataResponse {
-		$user = $this->userSession->getUser();
-		if($user === null) {
-			return new DataResponse(['error' => 'User not logged in.'], 403);
-		}
-		$userId = $user->getUID();
-		$activities = $this->activityService->getActivitiesForUser($userId);
-		return new DataResponse(['activities' => $activities]);
-	}
-
-	/**
-	 * store or update activity from json body array
-	 * @NoCSRFRequired
-	 * @NoAdminRequired
-	 * @param string|null id - if present
-	 * @param string activity - name of the activity
-	 * @param string type - type of the activity
-	 * @param string|null location - location of the activity
-	 * @param string staff - staff involved in the activity
-	 * @param string day - day of the activity
-	 * @param string start_time - start time of the activity
-	 * @param string end_time - end time of the activity
-	 * @param float|int duration_hours - duration of the activity in hours
-	 */
-	#[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'POST', url: '/activities/save')]
-    public function saveActivity(
-        int|string|null $id = null, 
-        string $activity = '', 
-        string $type = '', 
-        ?string $location = '', 
-        string $staff = '', 
-        string $day = '', 
-        string $start_time = '', 
-        string $end_time = '', 
-        float|int $duration_hours = 1
-    ): DataResponse {
-        $user = $this->userSession->getUser();
-        if($user === null) {
-            return new DataResponse(['error' => 'User not logged in.'], 403);
-        }
-        $userId = $user->getUID();
-        try {
-            $courseData = [
-                'id' => $id,
-                'activity_name' => $activity,
-                'type' => $type,
-                'location' => $location ?? '',
-                'staff' => $staff,
-                'day' => $day,
-                'start_time' => $start_time,
-                'end_time' => $end_time,
-                'duration_hours' => (float)$duration_hours
-            ];
-            $savedActivity = $this->activityService->saveActivity($userId, $courseData);
-            return new DataResponse([
-                'success' => true,
-                'activity_id' => $savedActivity->getId()
-            ]);
-        } catch (\Exception $e) {
-            return new DataResponse(['error' => 'Failed to save activity: ' . $e->getMessage()], 500);
-        }
-    }
-
-	/**
-     * saves an entire list of activities and returns their new IDs
-     * @NoCSRFRequired
-     * @NoAdminRequired
+    /**
+     * Renders the main page of the app and dispatches an event to render the reference sidebar if needed.
+	 * The route is called when the app is launched using the Nextcloud sidebar. (the route being specified in the info.xml file)
+	 * @param ?string $getParameter - optional parameter that can be passed to the route (ex. a file path)
+	 * @return TemplateResponse - the response that is returned to the frontend, loading the frontend vue app
      */
-    #[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'POST', url: '/activities/save-bulk')]
-    public function saveActivities(array $courses): DataResponse {
-        $user = $this->userSession->getUser();
-        if($user === null) {
-            return new DataResponse(['error' => 'User not logged in!'], 403);
-        }
-        $userId = $user->getUID();
-
-        try {
-            $savedIds = [];
-            foreach ($courses as $index => $course) {
-                $courseData = [
-                    'id' => $course['id'] ?? null,
-                    'activity_name' => $course['activity'],
-                    'type' => $course['type'],
-                    'location' => $course['location'] ?? '',
-                    'staff' => $course['staff'],
-                    'day' => $course['day'],
-                    'start_time' => $course['start_time'],
-                    'end_time' => $course['end_time'],
-                    'duration_hours' => (float)$course['duration_hours']
-                ];
-                $savedActivity = $this->activityService->saveActivity($userId, $courseData);
-                $savedIds[$index] = $savedActivity->getId();
-            }
-            return new DataResponse(['success' => true, 'saved_ids' => $savedIds]);
-        } catch (\Exception $e) {
-            return new DataResponse(['error' => $e->getMessage()], 500);
-        }
-    }
-
-    #[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete')]
-    public function deleteActivity(int|string $id): DataResponse {
-        $user = $this->userSession->getUser();
-        if($user === null) {
-            return new DataResponse(['error' => 'User not logged in.'], 403);
-        }
-        $userId = $user->getUID();
-        try {
-            $this->activityService->deleteActivity((int)$id, $userId);
-            return new DataResponse(['success' => true]);
-        } catch (\Exception $e) {
-            return new DataResponse(['error' => 'Failed to delete activity: ' . $e->getMessage()], 500);
-        }
-    }
-
-	#[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'DELETE', url: '/activities/delete-all')]
-    public function deleteAllActivities(): DataResponse {
-        $user = $this->userSession->getUser();
-        if($user === null) {
-            return new DataResponse(['error' => 'User not logged in.'], 403);
-        }
-        
-        try {
-            $this->activityService->deleteAllActivitiesForUser($user->getUID());
-            return new DataResponse(['success' => true]);
-        } catch (\Exception $e) {
-            return new DataResponse(['error' => 'Failed to reset calendar: ' . $e->getMessage()], 500);
-        }
-    }
-
-    #[NoCSRFRequired]
-    #[NoAdminRequired]
-    #[FrontpageRoute(verb: 'GET', url: '/')]
+    #[NoCSRFRequired] // this annotation is used to indicate that this route does not require CSRF protection
+    #[NoAdminRequired] // this annotation is used to indicate that this route does not require admin privileges
+    #[FrontpageRoute(verb: 'GET', url: '/')] // this annotation is used to indicate that this route responds to a GET request from the Nextcloud sidebar, and the URL is "/"
 	public function index(?string $getParameter): TemplateResponse {
-		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent());
-		$xlFilePath = "";
-		$timetableData = [];
-		$state = [
-			'xl_file_path' => $xlFilePath,
-			'timetable_data' => $timetableData
-		];
-		$this->initialStateService->provideInitialState('initial-state', $state);
-		return new TemplateResponse(Application::APP_ID, 'index');
-	}
-
-	#[NoCSRFRequired]
-	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'POST', url: '/upload-excel')]
-	public function uploadExcel(): DataResponse {
-		$uploadedFile = $this->request->getUploadedFile('file');
-
-		if (empty($uploadedFile)) {
-			return new DataResponse(['error' => 'No file uploaded'], 400);
-		}
-
-		if ($uploadedFile['error'] !== UPLOAD_ERR_OK) {
-			return new DataResponse(['error' => 'File upload error id: ' . $uploadedFile['error']], 400);
-		}
-
-		$extension = pathinfo($uploadedFile['name'], PATHINFO_EXTENSION);
-		if (strtolower($extension) !== 'xlsx') {
-			return new DataResponse(['error' => 'Invalid file type'], 400);
-		}
-
-		$tmpFilePath = $this->tempManager->getTemporaryFile('.xlsx');
-
-		if (move_uploaded_file($uploadedFile['tmp_name'], $tmpFilePath)) {
-			try {
-				$timetableData = $this->timetableDataService->extractTimetableData($tmpFilePath);
-				$currentUserData = $this->userSession->getUser();
-				$username = $currentUserData->getDisplayName();
-
-				if (file_exists($tmpFilePath)) {
-					unlink($tmpFilePath);
-				}
-
-				return new DataResponse([
-					'user' => $username,
-					'status' => 'success',
-					'data' => $timetableData
-				]);
-			} catch (\Throwable $e) {
-				if (file_exists($tmpFilePath)) {
-					unlink($tmpFilePath);
-				}
-				return new DataResponse(['error' => $e->getMessage()], 500);
-			}
-		}
-
-		return new DataResponse(['error' => 'Failed to move uploaded file to tmp folder'], 500);
+		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent()); // dispatches an event to render the reference sidebar if needed
+		return new TemplateResponse(Application::APP_ID, 'index'); // calls templates/index.php template that loads up the frontend vue app
 	}
 }

@@ -1,779 +1,108 @@
+<!-- This is the first panel that the user uses for uploading the Excel file and extracting the activities from it which are passed down to the database and calendar view.-->
 <script setup lang="ts">
-	import NcAppContent from '@nextcloud/vue/components/NcAppContent'
-	import NcContent from '@nextcloud/vue/components/NcContent'
-	import { ref, computed } from 'vue'
-	import axios from '@nextcloud/axios'
-	import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+import { ref } from 'vue'
+import type { Course } from '../utils/activityUtils'
+import { isMyCourse } from '../utils/activityUtils'
+import { showToast } from '../utils/toastUtils'
+import FileUploadSection from '../components/TimetableData/FileUploadSection.vue' // the section responsible for the upload form
+import ExtractedCoursesTable from '../components/TimetableData/ExtractedCoursesTable.vue' // the interactive table where the user can edit/delete/claim extracted activities from the timetable
+import InfoModal from '../components/TimetableData/InfoModal.vue' // the modal that displays general information about the ideal structure of the Excel file
 
-	interface Course {
-		activity: string
-		staff: string
-		location: string
-		type: string
-		day: string
-		start_time: string
-		end_time: string
-		duration_hours: number
-		id?: number
-	}
+const coursesList = ref<Course[]>([]) // holds the array of extracted activities from the uploaded Excel timetable (initially empty)
+const currentUser = ref<string>('') // holds the username of the currently logged-in Nextcloud user
+const showInfoModal = ref(false) // controls the visibility of the InfoModal (true = visible, false = hidden)
 
-	const availableTypes = ['Curs', 'Seminar', 'Laborator', 'Proiect']
-	const availableDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-	const availableHours = [
-		'08:00', '09:00', '10:00', '11:00', '12:00', '13:00', 
-    	'14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'
-	]
+const emit = defineEmits(['goToView', 'fileUploaded']) // function that emits events to parent components
 
-	const fileInput = ref<HTMLInputElement | null>(null)
-	const uploadStatus = ref('')
-
-	// course list extracted from the uploaded Excel file
-	const coursesList = ref<Course[]>([])
-	const editingIndex = ref<number | null>(null)
-	const editForm = ref<Partial<Course>>({})
-	const newCourse = ref<Partial<Course>>({ 
-		activity: '', 
-		staff: '', 
-		location: '', 
-		type: 'Curs',
-		day: 'Monday', 
-		start_time: '08:00',
-		end_time: '10:00',
-		duration_hours: 2 })
-	const currentUser = ref<string>('')
-	const showOnlyMyCourses = ref<boolean>(false)
-
-	const searchQuery = ref<string>('')
-
-	const emit = defineEmits(['goToView', 'fileUploaded']) // emit an event to navigate to the next step (TimetableView)
-
-	function showToast(message: string) {
-		const toast = document.createElement("div");
-		toast.textContent = message;
-
-		toast.style.position = "fixed";
-		toast.style.bottom = "20px";
-		toast.style.right = "20px";
-		toast.style.background = "#333";
-		toast.style.color = "white";
-		toast.style.padding = "12px 18px";
-		toast.style.borderRadius = "10px";
-		toast.style.boxShadow = "0 4px 12px rgba(0,0,0,0.2)";
-		toast.style.zIndex = "9999";
-		toast.style.fontSize = "14px";
-		toast.style.opacity = "0";
-		toast.style.transition = "opacity 0.3s ease";
-
-		document.body.appendChild(toast);
-
-		setTimeout(() => {
-			toast.style.opacity = "1";
-		}, 10);
-
-		setTimeout(() => {
-			toast.style.opacity = "0";
-			setTimeout(() => {
-			toast.remove();
-			}, 300);
-		}, 3000);
-	}
-
-	function navigateToNextStep() {
-		emit('goToView', { courses: coursesList.value, user: currentUser.value }) // pass the courses data and current logged in user to the next component
-	}
-
-	function calculateDuration(start?: string, end?: string): number {
-		if(!start || !end) return 0
-		const startHour = parseInt(start.split(':')[0] ?? '0', 10)
-		const endHour = parseInt(end.split(':')[0] ?? '0', 10)
-		return Math.max(0, endHour - startHour)
-	}
-
-	function checkOverlap(day: string, startHour: number, endHour: number, excludeIndex: number = -1): boolean {
-		const myCourses = coursesList.value.filter((c, idx) => isMyCourse(c.staff, currentUser.value) && idx !== excludeIndex)
-
-		for (const c of myCourses) {
-			if(c.day !== day) 
-				continue
-
-			const cStart = parseInt(c.start_time.split(':')[0] ?? '0', 10)
-			const cEnd = parseInt(c.end_time.split(':')[0] ?? '0', 10)
-
-			if (startHour < cEnd && endHour > cStart) {
-				return true
-			}
-		}
-		return false
-	}
-
-	function updateEditDuration() {
-		editForm.value.duration_hours = calculateDuration(editForm.value.start_time, editForm.value.end_time)
-	}
-
-	function updateNewCourseDuration() {
-		newCourse.value.duration_hours = calculateDuration(newCourse.value.start_time, newCourse.value.end_time)
-	}
-
-	function getOriginalIndex(fileredIndex: number): number {
-		const targetCourse = filteredCoursesList.value[fileredIndex]
-		return coursesList.value.findIndex(course => course === targetCourse)
-	}
-		
-	// delete course from the list
-	async function deleteCourse(index: number) {
-		const realIndex = getOriginalIndex(index)
-		if(realIndex !== -1) {
-			const courseToDelete = coursesList.value[realIndex]
-			if (!courseToDelete) {
-				return
-			}
-
-			if (courseToDelete.id) {
-				try {
-					await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${courseToDelete.id}`))
-				} catch (error) {
-					console.error("Failed to delete from DB", error)
-					alert("Database deletion failed!")
-					return
-				}
-			}
-			coursesList.value.splice(realIndex, 1)
-			showToast("Activity deleted.")
-		}
-	}
-
-	function startEdit(index: number) {
-		const realIndex = getOriginalIndex(index)
-		if(realIndex !== -1) {
-			editingIndex.value = realIndex
-			// clone the course data to avoid direct mutation while editing
-			editForm.value = { ...coursesList.value[realIndex] }
-		}
-	}
-	
-	// save edit
-	async function saveEdit() {
-		if(editingIndex.value !== null) {
-			const originalCourse = coursesList.value[editingIndex.value]
-			if (!originalCourse) {
-				// if the original cannot be found, cancel edit gracefully
-				editingIndex.value = null
-				editForm.value = {}
-				showToast("Original activity not found.")
-				return
-			}
-
-			const updatedCourse = { ...originalCourse, ...editForm.value } as Course
-
-			// if after edit course belongs to current user, asave it to db
-			if (isMyCourse(updatedCourse.staff, currentUser.value)) {
-				try {
-					const resp = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), updatedCourse)
-					if (resp.data && resp.data.success) {
-						updatedCourse.id = resp.data.activity_id // update id
-					}
-				} catch (error) {
-					console.error("Error saving modified activity", error)
-					alert("Could not add activity to database!")
-					return
-				}
-			} 
-			// if no longer mine, delete from db
-			else if (originalCourse.id) {
-				try {
-					await axios.delete(generateUrl(`/apps/dctistafftimekeepingapp/activities/delete?id=${originalCourse.id}`))
-					updatedCourse.id = undefined
-				} catch (error) {
-					console.error("Error deleting activity from database!", error)
-				}
-			}
-
-			coursesList.value[editingIndex.value] = updatedCourse
-			editingIndex.value = null
-			editForm.value = {}
-			showToast("Activity updated.")
-		}
-	}
-
-	// cancel edit
-	function cancelEdit() {
-		editingIndex.value = null
-		editForm.value = {}
-	}
-
-	// add new course to the list
-	function addCourse() {
-		if (newCourse.value.activity && newCourse.value.staff) {
-			coursesList.value.push(newCourse.value as Course)
-			newCourse.value = { activity: '', staff: '', location: '', type: 'Curs', day: 'Monday', start_time: '08:00', end_time: '10:00', duration_hours: 2 }
-		}
-	}
-
-	// claim a course that is unknown or doesn't belong to current logged in staff
-	async function claimCourse(course: Course, index: number) {
-    const realIndex = getOriginalIndex(index)
-    if (realIndex === -1) return
-
-    // extract hours to verify overlap
-    const startHour = parseInt(course.start_time.split(':')[0] ?? '0', 10)
-    const endHour = parseInt(course.end_time.split(':')[0] ?? '0', 10)
-
-    // check overlap
-    if (checkOverlap(course.day, startHour, endHour, realIndex)) {
-        alert("You cannot claim this activity! It overlaps with a course you already have in your schedule for that day and time.")
-        return
-    }
-
-	try {
-		const courseToSave = {
-			...course,
-			staff: currentUser.value
-		}
-
-		const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save'), courseToSave)
-
-		if(response.data && response.data.success) {
-			const target = coursesList.value[realIndex]
-			if (target) {
-				target.staff = currentUser.value
-				target.id = response.data.activity_id
-			}
-			showToast(`Activity "${course.activity}" was added to your calendar.`);
-		}
-	} catch (e) {
-		console.error("error at claiming: ", e)
-		alert("Could not claim activity!");
-	}
+/**
+ * Emits the "goToView" event with the list of extracted activities and the current logged-in user to the parent component.
+ * This event is used to navigate to the next step of the application (Timetable View).
+ * This function is triggered when the user clicks the "Next" button in the TimetableData view.
+ * It passes the list of extracted activities and the current logged-in user to the parent component, which then navigates to the Timetable View.
+ */
+function navigateToNextStep() {
+	emit('goToView', { courses: coursesList.value, user: currentUser.value }) // pass the courses data and current logged in user to parent component, App.vue, as a payload
 }
 
-	function normalizeText(text: string) {
-		// remove accents and convert to lowercase for better name matching
-		return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-	}
+/**
+ * Handles the upload of a new file and updates the list of extracted activities and the current logged-in user.
+ * This function is triggered when the user clicks the "Upload" button in the FileUploadSection component.
+ * It updates the list of extracted activities and the current logged-in user, and then emits the "fileUploaded" event to the parent component.
+ * It also automatically saves the user's own courses to the database.
+ * @param data - the object containing the extracted courses from the uploaded Excel file and the current logged-in user's name
+ * @param data.courses
+ * @param data.user
+ */
+function handleUploadComplete(data: { courses: Course[], user: string }) {
+	currentUser.value = data.user
+	coursesList.value = data.courses
 
-	function isMyCourse(staffName: string, fullName: string): boolean {
-		if(!staffName || !fullName) return false
+	const myCoursesToSave: Course[] = []
 
-		let cleanStaff = staffName.toLowerCase().trim()
-		const titles = ['prof', 'conf', 'acad', 'drd', 's.l', 's.i', 'ș.l', 'ș.i', 'c.d', 's l', 's i', 'ș l', 'ș i', 'sl', 'si', 'as', 'dr', 'cd']
-		
-		let changed = true
-		while(changed) {
-			changed = false
-			for (const t of titles) {
-				if (cleanStaff.startsWith(t)) {
-					const nextChar = cleanStaff[t.length]
-					if (!nextChar || nextChar === ' ' || nextChar === '.') {
-						cleanStaff = cleanStaff.substring(t.length).trim()
-						while (cleanStaff.startsWith('.')) {
-							cleanStaff = cleanStaff.substring(1).trim()
-						}
-						changed = true
-						break
-					}
-				}
+	// iterate through the extracted activities and check if the current user is the staff member for the activity
+	coursesList.value.forEach((c) => {
+		// if the current user is the staff member for the activity, check for time overlaps with already saved courses of the current user
+		if (isMyCourse(c.staff, currentUser.value)) {
+			const startHour = parseInt(c.start_time.split(':')[0] ?? '0', 10)
+			const endHour = parseInt(c.end_time.split(':')[0] ?? '0', 10)
+
+			const isOverlapping = myCoursesToSave.some(savedCourse => {
+				if (savedCourse.day !== c.day) { return false } // if the day is different, it's not overlapping
+				const sStart = parseInt(savedCourse.start_time.split(':')[0] ?? '0', 10)
+				const sEnd = parseInt(savedCourse.end_time.split(':')[0] ?? '0', 10)
+				return (startHour < sEnd && endHour > sStart) // check for time overlap
+			})
+
+			// add the course to the list of courses to save if there's no overlap
+			if (!isOverlapping) {
+				myCoursesToSave.push(c)
+			} else {
+				console.warn(`Skipped auto-save due to overlapping: ${c.activity}`)
 			}
 		}
-
-		const normStaff = normalizeText(cleanStaff)
-		const normUser = normalizeText(fullName)
-
-		const staffParts = normStaff.replace(/\./g, ' ').split(/\s+/).filter(p => p.length > 0)
-		const userParts = normUser.split(/\s+/).filter(p => p.length > 0)
-
-		if(staffParts.length >= 2) {
-			const lastName = staffParts[staffParts.length - 1]
-			const initial = staffParts[0]?.[0]
-			const hasLastNameMatch = userParts.some(p => p === lastName)
-			const hasInitialMatch = !!initial && userParts.some(p => p[0] === initial)
-			return hasLastNameMatch && hasInitialMatch
-		}
-		return normUser.includes(normStaff) || normStaff.includes(normUser)
-	}
-
-	const filteredCoursesList = computed(() => {
-		let list = coursesList.value
-
-		// filter by 'my courses' if checked
-		if (showOnlyMyCourses.value && currentUser.value) {
-			list = list.filter(course => isMyCourse(course.staff, currentUser.value))
-		}
-
-		// filter by search query
-		if (searchQuery.value.trim() !== '') {
-			const q = searchQuery.value.toLowerCase().trim()
-			list = list.filter(course => {
-				return (
-					(course.activity || '').toLowerCase().includes(q) ||
-					(course.staff || '').toLowerCase().includes(q) ||
-					(course.location || '').toLowerCase().includes(q) ||
-					(course.type || '').toLowerCase().includes(q) ||
-					(course.day || '').toLowerCase().includes(q)
-				)
-			})
-		}
-
-		return list
 	})
 
-	function hasResponseData(error: unknown): error is { response: { data: { error?: string } } } {
-		return typeof error === 'object'
-			&& error !== null
-			&& 'response' in error
-			&& typeof (error as { response?: unknown }).response === 'object'
-			&& (error as { response?: unknown }).response !== null
-			&& 'data' in ((error as { response: { data?: unknown } }).response)
+	// show toast notification with the number of auto-saved courses
+	if (myCoursesToSave.length > 0) {
+		showToast(`${myCoursesToSave.length} course(s) automatically assigned to you.`)
 	}
 
-	async function submitForm() {
-		if (!fileInput.value?.files?.length) {
-			uploadStatus.value = "Please select a file!"
-			return
-		}
-
-		const file = fileInput.value.files[0]
-		
-		const formData = new FormData()
-		formData.append('file', file!)
-
-		try {
-			uploadStatus.value = "Uploading... (this may take a few seconds)"
-			const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
-				headers: {
-					'Content-Type': 'multipart/form-data'
-				}
-			})
-
-			console.log("User:", response.data.user)
-			if(response.data.user) {
-				currentUser.value = response.data.user
-			}
-
-			console.log("Total extracted data:", response.data)
-			const rawData = response.data?.data || response.data || {}
-			const extractedData = rawData.courses || []
-
-			coursesList.value = extractedData.map((course: any) => {
-				let start = '08:00'
-				let end = '10:00'
-				if(course.time && course.time.includes('-')) {
-					const parts = course.time.split('-')
-					start = parts[0].trim()
-					end = parts[1].trim()
-				}
-
-				// if backend sent "8" instead of "08:00", for example
-				if(!start.includes(':')) {
-					start = start.padStart(2, '0') + ':00'
-				}
-				if(!end.includes(':')) {
-					end = end.padStart(2, '0') + ':00'
-				}
-
-				const lowerType = (course.type || '').toLowerCase().trim()
-				let mappedType = 'Curs' // default type if no match found
-
-				if (lowerType === 'c' || lowerType.includes('curs')) {
-					mappedType = 'Curs'
-				} else if (lowerType === 's' || lowerType.includes('seminar') || lowerType.includes('sem')) {
-					mappedType = 'Seminar'
-				} else if (lowerType === 'l' || lowerType.includes('laborator') || lowerType.includes('lab')) {
-					mappedType = 'Laborator'
-				} else if (lowerType === 'p' || lowerType.includes('proiect') || lowerType.includes('pr')) {
-					mappedType = 'Proiect'
-				}
-
-				return {
-					...course,
-					type: mappedType,
-					start_time: start,
-					end_time: end,
-					duration_hours: calculateDuration(start, end)
-				}
-			})
-			console.log("Extracted courses:", coursesList.value)
-
-			uploadStatus.value = "File uploaded successfully!"
-
-
-
-		const myCoursesIndices: number[] = []
-        const myCoursesToSave: Course[] = []
-
-        coursesList.value.forEach((c, idx) => {
-            if (isMyCourse(c.staff, currentUser.value)) {
-                const startHour = parseInt(c.start_time.split(':')[0] ?? '0', 10)
-                const endHour = parseInt(c.end_time.split(':')[0] ?? '0', 10)
-                
-                const isOverlapping = myCoursesToSave.some(savedCourse => {
-                    if (savedCourse.day !== c.day) return false
-                    const sStart = parseInt(savedCourse.start_time.split(':')[0] ?? '0', 10)
-                    const sEnd = parseInt(savedCourse.end_time.split(':')[0] ?? '0', 10)
-                    return (startHour < sEnd && endHour > sStart)
-                })
-
-                if (!isOverlapping) {
-                    myCoursesIndices.push(idx)
-                    myCoursesToSave.push(c)
-                } else {
-                    console.warn(`Skipped auto-save due to overlapping: ${c.activity}`)
-                }
-            }
-        })
-
-		if (myCoursesToSave.length > 0) {
-			showToast(`${myCoursesToSave.length} course(s) automatically assigned to you.`)
-		}
-
-		emit('fileUploaded')
-
-		} catch (error: unknown) {
-			uploadStatus.value = "Error occurred while uploading."
-			if (hasResponseData(error)) {
-				console.error("Server Error Message:", error.response.data.error)
-			} else {
-				console.error("Upload Error:", error)
-			}
-		}
-	}
-
+	// emit the 'fileUploaded' event to the parent component `App.vue` to hide the sidebar
+	emit('fileUploaded')
+}
 </script>
 
 <template>
+	<!-- main container for the timetable data view -->
 	<div :class="$style.formContainer">
-		<h2>Upload a timetable .xlsx file</h2>
-		<p>Please select an Excel file to extract the timetable data.</p>
-		
-		<form method="post" enctype="multipart/form-data" @submit.prevent="submitForm" :class="$style.form">
-			<div :class="$style.inputGroup">
-				<label for="file"><strong>File:</strong></label>
-				<input id="file" name="file" type="file" accept=".xlsx" ref="fileInput" />
-			</div>
-			<button type="submit" class="button primary">Upload</button>
-		</form>
-		
-		<div v-if="uploadStatus" :class="$style.status">
-			<p>{{ uploadStatus }}</p>
-		</div>
+		<!-- file upload section that handles the file selection and upload progress -->
+		<FileUploadSection
+			@show-info="showInfoModal = true"
+			@upload-complete="handleUploadComplete" />
 
 		<!-- navigate to next step button -->
 		<div v-if="coursesList.length > 0" style="display: flex; justify-content: flex-end; margin-top: 16px;">
-			<button type="button" @click="navigateToNextStep" class="button primary">Next: Timetable View &rarr;</button>
+			<button type="button" class="button primary" @click="navigateToNextStep">
+				Next: Timetable View &rarr;
+			</button>
 		</div>
 
-		<!-- output th interactive list only if we have courses to show-->
-		<div v-if="coursesList.length > 0" :class="$style.coursesContainer">
+		<!-- table showing the extracted activities where the user can review them -->
+		<ExtractedCoursesTable
+			v-if="coursesList.length > 0"
+			v-model:courses-list="coursesList"
+			:current-user="currentUser" />
 
-			<div :class="$style.tableHeader">
-               <div :class="$style.headerTextContent">
-                    <h3>Extracted Courses</h3>
-                    <p>You can edit/claim the extracted courses before saving them to your calendar.</p>
-                    <p style="color: #888; font-size: 13px; margin-top: 4px; line-height: 1.4;">
-                        ⓘ <strong>Info:</strong> This is a temporary list. Your courses will be automatically saved to the calendar after you press the "Next: Timetable View" button.
-                        Courses that match your name in the timetable have been automatically marked as yours.
-                        You can claim (<strong>Claim</strong>) the Unknown activities if they belong to you.
-                        When you are finished, click "Next: Timetable View" to see your final schedule.
-                    </p>
-                </div>
-
-                <div :class="$style.headerActions">
-                    <div :class="$style.inputGroup">
-                        <input
-                            type="text"
-                            v-model="searchQuery"
-                            placeholder="Search by name, staff, group..."
-                            :class="$style.searchInput"
-                        />
-                    </div>
-                    <label v-if="currentUser" :class="$style.inputGroup">
-                        <input type="checkbox" v-model="showOnlyMyCourses" />
-                        <span style="white-space: nowrap;">Show only my courses ({{ currentUser }})</span>
-                    </label>
-                </div>
-            </div>
-
-			<!-- scrollable table container-->
-			<div :class="$style.tableWrapper">
-				<table :class="$style.table">
-					<thead>
-						<tr>
-							<th>Activity Name</th>
-							<th>Type</th>
-							<th>Staff</th>
-							<th>Location</th>
-							<th>Day</th>
-							<th>Interval</th>
-							<th>Duration (hours)</th>
-							<th>Actions</th>
-						</tr>
-					</thead>
-					<tbody>
-						<!-- iterate over courses-->
-						<tr v-for="(course, index) in filteredCoursesList" :key="index">
-							<!-- if this row is being edited, show input fields-->
-							<template v-if="editingIndex === getOriginalIndex(index)">
-								<td><input type="text" v-model="editForm.activity"/></td>
-
-								<td>
-									<select v-model="editForm.type">
-										<option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
-									</select>
-								</td>
-
-								<td><input type="text" v-model="editForm.staff"/></td>
-								<td><input type="text" v-model="editForm.location"/></td>
-
-								<td>
-									<select v-model="editForm.day">
-										<option v-for="d in availableDays" :key="d" :value="d">{{ d }}</option>
-									</select>
-								</td>
-
-								<td style="display:flex; gap:4px; align-items:center;">
-									<select v-model="editForm.start_time" @change="updateEditDuration">
-										<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-									</select>
-									<span>–</span>
-									<select v-model="editForm.end_time" @change="updateEditDuration">
-										<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-									</select>
-								</td>
-
-								<td><input type="number" v-model="editForm.duration_hours" readonly disabled/></td>
-
-								<td :class="$style.actionsCells">
-									<button type="button" @click="saveEdit" class="button primary" title="Save">Save</button>
-									<button type="button" @click="cancelEdit" class="button" title="Cancel">Cancel</button>
-								</td>
-							</template>
-
-							<!-- else show standard text-->
-							<template v-else>
-								<td :title="course.activity">{{ course.activity }}</td>
-								<td>{{ course.type }}</td>
-								<td :title="course.staff">{{ course.staff }}</td>
-								<td>{{ course.location }}</td>
-								<td>{{ course.day }}</td>
-								<td>{{ course.start_time }} - {{ course.end_time }}</td>
-								<td>{{ course.duration_hours }}</td>
-								<td :class="$style.actionsCells">
-									<button type="button" @click="startEdit(index)" class="button">Edit</button>
-
-									<button
-										v-if="!isMyCourse(course.staff, currentUser) || course.staff === 'Unknown'"
-										type="button"
-										@click="claimCourse(course, index)"
-										class="button primary"
-									>
-										Claim
-									</button>
-
-									<button type="button" @click="deleteCourse(index)" class="button error">Delete</button>
-								</td>
-							</template>
-						</tr>
-
-						<!-- add new course row-->
-						<tr>
-							<td><input type="text" v-model="newCourse.activity" placeholder="New course name..."/></td>
-							<td>
-								<select v-model="newCourse.type">
-									<option v-for="t in availableTypes" :key="t" :value="t">{{ t }}</option>
-								</select>
-							</td>
-							<td><input type="text" v-model="newCourse.staff" placeholder="New staff name..."/></td>
-							<td><input type="text" v-model="newCourse.location" placeholder="New location..."/></td>
-							<td>
-								<select v-model="newCourse.day">
-									<option v-for="d in availableDays" :key="d" :value="d">{{ d }}</option>
-								</select>
-							</td>
-							<td style="display:flex; gap:4px; align-items:center;">
-								<select v-model="editForm.start_time" @change="updateEditDuration">
-									<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-								</select>
-								<span>–</span>
-								<select v-model="editForm.end_time" @change="updateEditDuration">
-									<option v-for="h in availableHours" :key="h" :value="h">{{ h }}</option>
-								</select>
-							</td>
-							<td><input type="number" v-model="newCourse.duration_hours" readonly disabled/></td>
-							<td>
-								<button type="button" @click="addCourse" class="button success">Add Course</button>
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-		</div> 
+		<!-- modal that shows help information about the spreadsheet structure -->
+		<InfoModal v-if="showInfoModal" @close="showInfoModal = false" />
 	</div>
 </template>
 
 <style module>
-
+/* layout container for the upload form and table view */
 .formContainer {
     padding: 24px;
-	max-width: 1400px;
-	margin: 0 auto;
+    max-width: 1400px;
+    margin: 0 auto;
 }
-
-.form {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	margin-top: 16px;
-}
-
-.inputGroup {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.status {
-	margin-top: 24px;
-	padding: 16px;
-	background-color: var(--color-background-dark, #f5f5f5);
-	border-radius: var(--border-radius-large, 8px);
-	overflow-x: auto;
-}
-
-.coursesContainer {
-    margin-top: 32px;
-    width: 100%;
-}
-
-.table {
-    width: max-content;
-    min-width: 100%;
-    border-collapse: collapse;
-    margin-top: 0; 
-}
-
-.table th, .table td {
-    text-align: left;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--color-border, #ccc);
-    font-size: 13px;
-    white-space: nowrap;
-    max-width: 180px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.table th:first-child,
-.table td:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 6;
-    background-color: var(--color-main-background, #fff);
-    box-shadow: 2px 0 4px rgba(0,0,0,0.08);
-    max-width: 160px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.table th {
-    background-color: var(--color-background-dark, #f5f5f5);
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    box-shadow: 0 1px 0 var(--color-border, #ccc);
-}
-
-.table input, .table select {
-    width: 100%;
-    max-width: 120px;
-    padding: 6px;
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: 4px;
-}
-
-.actionsCells {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-}
-
-.tableWrapper {
-    max-height: 400px;
-    overflow-y: auto;
-    overflow-x: auto;
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 4px);
-    position: relative;
-}
-
-.table th:last-child,
-.table td:last-child {
-    position: sticky;
-    right: 0;
-    z-index: 6;
-    background-color: var(--color-main-background, #fff);
-    box-shadow: -2px 0 4px rgba(0,0,0,0.08);
-    white-space: nowrap;
-    width: auto;
-    max-width: none;
-    overflow: visible;
-    padding-right: 24px;
-}
-
-.table thead th:first-child,
-.table thead th:last-child {
-    background-color: var(--color-background-dark, #f5f5f5);
-    z-index: 12;
-}
-
-.tableHeader {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 16px;
-    gap: 24px;
-}
-
-.tableHeader h3 {
-    margin: 0;
-}
-
-.headerTextContent {
-    flex: 1;
-}
-
-.headerTextContent h3 {
-    margin: 0;
-}
-
-.toggleWrapper {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: bold;
-    cursor: pointer;
-    padding: 8px 12px;
-    background-color: var(--color-background-dark, #f5f5f5);
-    border-radius: var(--border-radius-large, 8px);
-    border: 1px solid var(--color-border, #ccc);
-}
-
-.toggleWrapper input[type="checkbox"] {
-    cursor: pointer;
-    width: 16px;
-    height: 16px;
-}
-
-.headerActions {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-.searchInput {
-    padding: 8px 12px;
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    width: 250px;
-    background-color: var(--color-main-background, #fff);
-}
-
 </style>

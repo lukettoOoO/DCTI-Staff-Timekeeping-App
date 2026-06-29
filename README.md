@@ -1,5 +1,194 @@
 # DCTI Staff Timekeeping App
 
-The project aims at developing a Nextcloud plugin for implementing the timekeeping application for the staff of the Department of Computer and Information Technology. The application is fully integrated into the Nextcloud platform according to the Nextcloud documentation and using Nextcloud dedicated APIs.
+A fully integrated Nextcloud application designed for the staff of the Department of Computer and Information Technology (DCTI) at Universitatea Politehnica Timișoara. It automates the extraction of individual teaching timetables, provides an interactive calendar to log additional activities, and generates official monthly timesheets and annexes.
 
-[See notes](notes.md)
+---
+
+## Screenshots:
+
+### 1. Timetable Upload Screen
+![Timetable Upload Screen](docs/screenshots/timetable_upload.png)
+
+### 2. Interactive Calendar View
+![Interactive Calendar View](docs/screenshots/calendar_view.png)
+
+### 3. Document Download Settings
+![Document Download Settings](docs/screenshots/document_download.png)
+
+### 4. Generated Documents
+* **Timesheet Annex**:
+  ![Timesheet Annex](docs/screenshots/annex_result_example.png)
+* **Monthly Timekeeping Grid**:
+  ![Monthly Timekeeping Grid](docs/screenshots/monthly_timesheet_timekeeping_example.png)
+* **Monthly Summary Sheet**:
+  ![Monthly Summary Sheet](docs/screenshots/monthly_timesheet_month_example.png)
+* **Leave Periods and Holidays Sheet**:
+  ![Leave Periods and Holidays Sheet](docs/screenshots/monthly_timesheet_holidays_and_leaves_example.png)
+
+---
+
+## How to use:
+
+Logging your activities and generating official documents is a simple 3-step process:
+
+### 1. Import Your Timetable
+1. Navigate to the **Import Timetable** tab (`Timetable file upload` in the sidebar).
+2. Click **See ideal timetable format** if you need to review the expected Excel structure.
+3. Drag and drop or browse to upload your official `.xlsx` timetable file.
+4. The system parses the file and automatically identifies the courses associated with your **Nextcloud** account's name.
+5. In the interactive table below, review the courses:
+   * **Claim**: Assign any additional courses to yourself.
+   * **Edit/Delete**: Manually adjust hours, locations, or names.
+   * **Add Course**: Insert custom hours directly.
+6. When done, click **Next: Timetable View**.
+
+### 2. Manage the Calendar
+1. You will be redirected to the **Calendar view** showing the current week.
+2. The extracted timetable is automatically imported into your calendar and populated across the relevant weeks.
+3. **Interactive Adjustments**:
+   * **Drag-and-Drop**: Drag any activity card to move it to a different day or time slot.
+   * **Resize**: Hover over the top or bottom of a card and drag the handles to expand or shrink the duration (computes in 1-hour increments).
+   * **Edit Scope**: Moving, resizing, or deleting a card triggers the scope modal. Choose **Apply to current week only** (decouples this instance) or **Apply to all weeks** (updates the recurring series).
+   * **Manual Add**: Click on any empty cell or the **Add Activity** button to manually log an activity (ex. research, administrative duties).
+4. To wipe the calendar and start fresh, click **Reset**.
+
+### 3. Customize & Download Documents
+1. Click **Next: Generate Documents** in the calendar header or select the **Document download** tab.
+2. Pre-fill your document metadata, if needed:
+   * **Name on Document** and **Nr. Crt.**
+   * **Academic Rank** (select a predefined degree or write a custom one under *Other*).
+   * **Month** and **Year** (defaults to the currently selected calendar date).
+3. **Leave Periods**: Add dates for your vacation or sick leaves. These days are automatically marked as non-working days on the generated timesheet.
+4. **Observations**: Add text comments (e.g., delegations or special projects) to be appended at the bottom of the annex.
+5. Click **Download Excel** on the respective cards:
+   * **Timesheet Annex**: Generates weekly sheets detailing day-by-day activities.
+   * **Monthly Timesheet**: Generates a monthly summary sheet, calendar day grid ("Luna"), and holidays overview ("Zile Libere").
+
+---
+
+## Tech Stack:
+
+* **Frontend**: Vue 3 (Composition API / `<script setup>`), TypeScript, Vite, CSS Modules, and `@nextcloud/vue` for a native look.
+* **Backend**: Nextcloud AppFramework (PHP), Database Migrations (Nextcloud uses Postgres internally), QueryBuilder, and `PhpSpreadsheet` for Excel parsing and generation.
+
+---
+
+## Codebase Structure:
+
+```bash
+dctistafftimekeepingapp/
+├── appinfo/          # app metadata and route definitions (info.xml, routes.php)
+├── docs/             # documentation markdown files and asset examples
+├── js/               # compiled production frontend scripts
+├── css/              # compiled production frontend styles
+├── lib/              # backend PHP code
+│   ├── AppInfo/      # bootstrapping and registration (Application.php)
+│   ├── Controller/   # controllers handling requests (ActivityController.php, DocumentController.php)
+│   ├── Db/           # database layer (ActivityMapper.php, Activity.php Entity)
+│   ├── Migration/    # versioned database schema upgrades
+│   └── Service/      # core business logic (ActivityService.php, excel parsers)
+├── src/              # frontend Vue 3 application source code
+└── templates/        # entry HTML/PHP template (index.php)
+```
+
+---
+
+## App Setup & Installation
+
+### Prerequisites:
+* **Nextcloud Version:** Compatible with **Nextcloud 31** up to **Nextcloud 33** (as defined in `appinfo/info.xml`).
+* **PHP Extensions:** The app uses `PhpSpreadsheet` for Excel parsing and generation, which requires the following extensions to be enabled on the Nextcloud server:
+  * `php-gd` (for chart and image processing)
+  * `php-zip` (for reading/writing standard compressed spreadsheet files)
+  * `php-xml`, `php-mbstring`, and `php-json` (these are already standard Nextcloud requirements)
+* **Node.js & npm:** Only required on the build machine (LTS version, e.g. Node.js v24+, npm v11+) to compile the frontend assets.
+
+### 1. Build the Frontend
+Run these commands in the project root:
+```bash
+# Install frontend dependencies
+npm install
+
+# Compile the production assets (creates js/ and css/ directories)
+npm run build
+```
+
+---
+
+### 2. Deploy the Files to Nextcloud
+Once you have the compiled `js/` and `css/` directories, copy the entire `dctistafftimekeepingapp` folder to your Nextcloud server's `custom_apps` directory.
+
+#### Scenario A: Nextcloud AIO (Docker)
+In a default Nextcloud AIO setup, the custom apps directory on the host is usually inside a Docker volume.
+* **Volume Path on Host:** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/` (or your custom Docker root path, e.g., `/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/`, *this was in my case because I chose a custom path for the Docker volumes (see my setup in detail [here](https://github.com/lukettoOoO/homelab/tree/main/Node-01)))*
+* Copy the files into:
+  `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp`
+
+#### Scenario B: Nextcloud Bare Metal (Native Installation)
+In a native bare-metal setup, Nextcloud is usually installed in the web root.
+* **Directory Path:** `/var/www/nextcloud/custom_apps/` (or `/var/www/html/nextcloud/custom_apps/`)
+* Copy the files into:
+  `/var/www/nextcloud/custom_apps/dctistafftimekeepingapp`
+* **Important:** Ensure the web server user (usually `www-data` or `apache`) has proper ownership of the folder:
+  ```bash
+  sudo chown -R www-data:www-data /var/www/nextcloud/custom_apps/dctistafftimekeepingapp
+  ```
+
+---
+
+### 3. Enable the Application via OCC
+
+Run the app enable command using the web server user:
+
+#### For Nextcloud AIO (Docker):
+```bash
+sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:enable dctistafftimekeepingapp
+```
+
+#### For Nextcloud Bare Metal:
+```bash
+# On Debian/Ubuntu (using www-data):
+sudo -u www-data php /var/www/nextcloud/occ app:enable dctistafftimekeepingapp
+
+# On CentOS/RHEL/Fedora (using apache):
+sudo -u apache php /var/www/html/nextcloud/occ app:enable dctistafftimekeepingapp
+```
+
+---
+
+### 4. Database Schema and Version Updates
+If you perform database updates, edit `appinfo/info.xml`, or upgrade the app version, run the update command:
+
+#### For Nextcloud AIO (Docker):
+```bash
+sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:update dctistafftimekeepingapp
+```
+
+#### For Nextcloud Bare Metal:
+```bash
+# On Debian/Ubuntu (using www-data):
+sudo -u www-data php /var/www/nextcloud/occ app:update dctistafftimekeepingapp
+
+# On CentOS/RHEL/Fedora (using apache):
+sudo -u apache php /var/www/html/nextcloud/occ app:update dctistafftimekeepingapp
+```
+
+---
+
+## Documentation Links:
+Detailed architectural documentation can be found in the `docs/` directory:
+* [Backend Database Architecture](docs/backend-db.md)
+* [Backend PHP & Nextcloud APIs](docs/backend-api.md)
+* [Frontend Vue 3 & Interaction Logic](docs/frontend-vue.md)
+
+---
+
+## [See Notes](notes.md)
+
+---
+
+## Contact:
+
+Mihuț Luca-Adrian - luca.mihut@student.upt.ro
+Project Coordinators: Răzvan Cioargă, Valentin Stângaciu
+
