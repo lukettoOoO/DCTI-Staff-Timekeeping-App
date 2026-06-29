@@ -96,12 +96,18 @@ dctistafftimekeepingapp/
 ## App Setup & Installation
 
 ### Prerequisites:
+
+#### On the Nextcloud Server (Runtime Environment):
 * **Nextcloud Version:** Compatible with **Nextcloud 31** up to **Nextcloud 33** (as defined in `appinfo/info.xml`).
-* **PHP Extensions:** The app uses `PhpSpreadsheet` for Excel parsing and generation, which requires the following extensions to be enabled on the Nextcloud server:
-  * `php-gd` (for chart and image processing)
-  * `php-zip` (for reading/writing standard compressed spreadsheet files)
-  * `php-xml`, `php-mbstring`, and `php-json` (these are already standard Nextcloud requirements)
-* **Node.js & npm:** Only required on the build machine (LTS version, e.g. Node.js v24+, npm v11+) to compile the frontend assets.
+* **PHP Version:** Compatible with **PHP 8.1 or higher** (as defined in `composer.json`).
+* **PHP Extensions:** The app uses `PhpSpreadsheet` for Excel parsing and generation. The PHP runtime running Nextcloud **must** have these extensions enabled:
+  * `php-gd` (for chart and image processing. **Pre-installed in Nextcloud AIO / Docker**; must be installed manually on Bare Metal via `apt install php-gd`).
+  * `php-zip` (required to read/write compressed `.xlsx` files. **Pre-installed in Nextcloud AIO / Docker**; must be installed manually on Bare Metal via `apt install php-zip`).
+  * `php-xml`, `php-mbstring`, and `php-json` (already active, as they are standard requirements for Nextcloud itself).
+
+#### On the Build / Installation Machine (only required during setup/development, NOT by end-users):
+* **Composer:** Required to install PHP backend dependencies (like `PhpSpreadsheet`).
+* **Node.js & npm:** Required to compile the frontend assets (LTS version, e.g. Node.js v24+, npm v11+).
 
 ### 1. Get the Files (Clone or Copy)
 You can deploy the app either by cloning the repository directly on your server or by copying a pre-built directory from your local machine.
