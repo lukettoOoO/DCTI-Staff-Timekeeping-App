@@ -138,11 +138,7 @@ function recalculateDuration() {
 
 			<!-- action buttons for save and cancel -->
 			<div :class="$style.modalActions">
-				<button v-if="editingCourse"
-					class="button error"
-					style="margin-right: auto;"
-					:disabled="isSaving"
-					@click="$emit('delete')">
+				<button v-if="editingCourse" class="button error" :disabled="isSaving" @click="$emit('delete')" style="margin-right: auto;">
 					Delete
 				</button>
 				<button class="button primary" :disabled="isSaving" @click="$emit('save')">
