@@ -1,0 +1,5 @@
+{
+    "intelephense.environment.includePaths": [
+        "vendor/nextcloud/ocp"
+    ]
+}

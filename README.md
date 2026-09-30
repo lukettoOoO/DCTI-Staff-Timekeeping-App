@@ -107,7 +107,19 @@ dctistafftimekeepingapp/
 
 #### On the Build / Installation Machine (only required during setup/development, NOT by end-users):
 * **Composer:** Required to install PHP backend dependencies (like `PhpSpreadsheet`).
-* **Node.js & npm:** Required to compile the frontend assets (LTS version, e.g. Node.js v24+, npm v11+).
+* **PHP CLI & Extensions:** PHP 8.1+ with CLI tools and the `php-mbstring`, `php-xml`, `php-zip`, `php-gd` extensions (needed by Composer and dev tools).
+* **Node.js & npm:** Required to compile the frontend assets (Node.js v20+ or v24+, npm v10+ or v11+).
+
+##### Installing Build Tools on Debian / Ubuntu:
+```bash
+# 1. Install PHP CLI, Composer, and required extensions
+sudo apt update
+sudo apt install -y php-cli php-mbstring php-xml php-zip php-gd composer
+
+# 2. Install Node.js & npm (Node 20+ LTS via NodeSource recommended)
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt install -y nodejs
+```
 
 ### 1. Get the Files (Clone or Copy)
 You can deploy the app either by cloning the repository directly on your server or by copying a pre-built directory from your local machine.
@@ -141,21 +153,26 @@ If you choose to compile assets locally and manually transfer them:
 Run these commands in the `dctistafftimekeepingapp` project root (either on your server if using Option A, or on your local machine if using Option B):
 
 ```bash
-# Install frontend dependencies
+# 1. Install frontend dependencies
 npm install
 
-# Compile the production assets (creates js/ and css/ directories)
+# 2. Compile the production assets (creates js/ and css/ directories)
 npm run build
 
-# Install backend dependencies (Composer)
+# 3. Install backend dependencies (Composer)
+# Production install (skips dev tools like phpunit, psalm, etc.):
+composer install --no-dev
+
+# OR development install (includes phpunit, requires php-mbstring):
 composer install
 ```
 
 > [!TIP]
-> If your local build/development machine is missing the required PHP extensions (like `gd` or `mbstring`), but you are running Nextcloud inside Docker where they are available, you can ignore the platform check on the host by running:
-> ```bash
-> composer install --ignore-platform-reqs
-> ```
+> **Composer Platform Requirement Issues:**
+> If `composer install` fails because your host PHP CLI is missing certain extensions (such as `ext-mbstring` or `ext-gd`), but the app will run inside Docker/Nextcloud where those extensions are present:
+> - Recommended: Use `composer install --no-dev` for production deployments.
+> - Or bypass platform checks on the host: `composer install --ignore-platform-reqs`
+> - Or install the missing extension on your host: `sudo apt install php-mbstring`
 
 ---
 
@@ -203,6 +220,18 @@ sudo -u www-data php /var/www/nextcloud/occ app:update dctistafftimekeepingapp
 # On CentOS/RHEL/Fedora (using apache):
 sudo -u apache php /var/www/html/nextcloud/occ app:update dctistafftimekeepingapp
 ```
+
+---
+
+### 5. Troubleshooting Common Installation Issues
+
+* **`zsh: command not found: npm` or `bash: npm: command not found`:**
+  Node.js and npm are not installed on the host. Follow the setup steps under [Prerequisites](#installing-build-tools-on-debian--ubuntu) to install Node.js 20+ and npm.
+* **`phpunit/phpunit ... requires ext-mbstring * -> it is missing from your system`:**
+  Composer failed during post-install hooks because host PHP CLI lacks the `mbstring` extension. Either install it (`sudo apt install php-mbstring` or `sudo apt install php8.4-mbstring`) or run a production install (`composer install --no-dev`).
+* **Blank screen or 403/404 errors inside Nextcloud:**
+  1. Confirm that frontend assets were built: verify that `js/` and `css/` exist (run `npm run build`).
+  2. Confirm file permissions: ensure the app folder is owned by the web server user (UID `33` for Nextcloud AIO: `sudo chown -R 33:33 .`).
 
 ---
 
