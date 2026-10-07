@@ -1,9 +1,6 @@
 # DCTI Staff Timekeeping App
 
-> [!IMPORTANT]
-> ## 🚀 [See Deployment Procedure (Production Installation Guide)](docs/deployment.md)
-> **Looking to install or deploy this app on a Nextcloud server?**
-> Follow the simple 3-step deployment procedure in the [Universal Deployment Guide](docs/deployment.md). **No Node.js, npm, or Composer required on target servers!**
+## [See deployment procedure](docs/deployment.md)
 
 A fully integrated Nextcloud application designed for the staff of the Department of Computer and Information Technology (DCTI) at Universitatea Politehnica Timișoara. It automates the extraction of individual teaching timetables, provides an interactive calendar to log additional activities, and generates official monthly timesheets and annexes.
 
