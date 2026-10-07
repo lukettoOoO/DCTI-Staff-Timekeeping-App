@@ -428,7 +428,7 @@ Because the usage of the library is quite extensive in my code (and that's why t
 $spreadsheet = new Spreadsheet(); // instantiating the spreadsheet (an Excel workbook object)
 $sheet = $spreadsheet->getActiveSheet(); // get the default sheet
 $newSheet = $spreadsheet->createSheet(); // create an additional sheet
-$newSheet->setTitle('TCMDD-sapt-1'); // set sheet title
+$newSheet->setTitle('TCMDD-săpt-1'); // set sheet title
 ```
 - **Writing values to cells:**
 ```php
@@ -509,6 +509,16 @@ The steps the method follows are:
 4. The spreadsheet is then saved to the server disk as a temporary file using `ITempManager` class
 5. The method then returns the path to the temporary file which contains the generated annex Excel file.
 
+The generated annex uses active Excel formulas for weekly totals and cross-sheet references:
+
+- sheets are named `TCMDD-săpt-1` through `TCMDD-săpt-6`;
+- header row 8 clearly displays the days of the week and dates (`D8:J8` for Monday through Sunday, with `C7:C8` merged above the 08–22 time slots);
+- each daily total in row 23 (`D23:J23`) uses `COUNTIF` with the activity patterns (`A I*`, `B`, `C`, and `D*`) to dynamically count worked hours, while `A23:C23` is merged for the label "Total ore lucrate:";
+- the weekly grand total is placed in the signature column `K23` using `=SUM(D23:J23)`;
+- the workbook defines the named ranges `upt`, `dep`, and `titular`, linking the university header and staff name across all weekly sheets.
+
+The generator calculates initial activity placement in PHP, while the daily and weekly total cells remain formulas in the downloaded workbook so they recalculate immediately after editing in Excel or LibreOffice.
+
 ### `getWeeksForMonth(int $year, int $month): array`
 
 (https://www.php.net/manual/en/class.datetime.php)
@@ -565,7 +575,9 @@ This method generates the monthly timesheet which specifies how many worked hour
 9. More formatting and injecting the crt. number, user name, academic rank (data from frontend), grand totals (previously calculated), etc.
 10. Adding general observations (data form frontend)
 
-After this process, "Luna" sheet and "Zile Libere" sheet are instantiated and created using the helper functions `buildCustomMonthSheet()` and `buildHolidaysSheet()`, respectively.
+After this process, the `Luna` and `Zile_libere+CO` sheets are instantiated and created using the helper functions `buildCustomMonthSheet()` and `buildHolidaysSheet()`, respectively.
+
+The monthly workbook preserves the functional formulas needed by the generated document. The `Luna` sheet contains formulas for `B3`, the Sunday/Monday date table (`B6:G7`), and the weekly intervals (`B10:B15`); cells outside the selected month are left empty and `G7` is intentionally unused. The `Pontaj` sheet uses formulas for `B5`, `B8`, `B10:B15`, and weekly totals `V10:V15`, which sum the editable weekly cells in `E:T` and `S`. The total row (`E:W`, except `U`, e.g. `E15:V15` and `W15` for a 5-week month) also uses `=SUM(...)` formulas across all generated week rows, ensuring both individual activity category totals and monthly grand totals recalculate dynamically when weekly cells are edited. Normed hours are calculated in `W10:W15` with `NETWORKDAYS`, using `EOMONTH(primazi,0)` for a final partial week; unused cells such as `V16`, `W16`, `X16`, and `V100` are not generated. The workbook is written with automatic full recalculation enabled so edits to the activity cells update the weekly totals when opened in Excel. The leave total is placed on the actual total row in `Zile_libere+CO`, immediately after the supplied leave periods. Named ranges such as `anul`, `luna`, `primazi`, `duminică1`–`duminică6`, `luni2`–`luni6`, and `săptămâna1`–`săptămâna6` connect these formulas across sheets.
 
 ### `getOrthodoxEasterDate(int $year): \DateTime`
 
@@ -795,4 +807,3 @@ This method calculates the number of hours an activity lasts by analyzing the ce
 ```php
 return ($bottomRow - $topRow) + 1;
 ```
-

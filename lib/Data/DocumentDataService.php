@@ -13,6 +13,8 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\NamedRange;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 
 /**
  * This class is used to generate Excel files (annex and monthly timesheet).
@@ -348,7 +350,7 @@ class DocumentDataService {
         if (count($leaves) > 0) {
             $totalRow = 4 + count($leaves);
 
-            $sheet->setCellValue('D' . $totalRow, $totalLeaveDays);
+            $sheet->setCellValue('D' . $totalRow, '=SUM(D4:D' . ($totalRow - 1) . ')');
             $sheet->getStyle('D' . $totalRow)->applyFromArray([
                 'fill' => [
                     'fillType' => Fill::FILL_SOLID,
@@ -392,7 +394,8 @@ class DocumentDataService {
         $sheet->setCellValue('B2', $month);
         $firstDay = sprintf('%04d-%02d-01', $year, $month);
         $sheet->setCellValue('A3', 'Prima zi din lună');
-        $sheet->setCellValue('B3', date('d.m.Y', strtotime($firstDay)));
+        $sheet->setCellValue('B3', '=DATE(anul,luna,1)');
+        $sheet->getStyle('B3')->getNumberFormat()->setFormatCode('dd.mm.yyyy');
 
         // styles for metadata
         $sheet->getStyle('A1:A3')->getFont()->setBold(true);
@@ -419,23 +422,13 @@ class DocumentDataService {
             ],
         ]);
 
-        // DL headers (row 6); starting at column B so table occupies B6...G8
+        // The reference workbook keeps Sunday dates on row 6 and Monday dates
+        // on row 7. Only the Monday row has a label.
         $startCol = 'B';
-        $maxDL = 6;
-        $col = $startCol;
-        $dlHeaderFill = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE7E6E6']]];
         $thinBorder = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => '000000']]]];
-        for ($i = 1; $i <= $maxDL; $i++) {
-            $sheet->setCellValue($col . '6', 'DL ' . $i);
-            $sheet->getStyle($col . '6')->getFont()->setBold(true);
-            $sheet->getStyle($col . '6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $col++;
-        }
-
-        $sheet->setCellValue('A7', 'Duminică');
-        $sheet->setCellValue('A8', 'Luni');
-        $sheet->getStyle('A7:A8')->getFont()->setBold(true);
-        $sheet->getStyle('A7:A8')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->setCellValue('A7', 'Luni');
+        $sheet->getStyle('A7')->getFont()->setBold(true);
+        $sheet->getStyle('A7')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
 
         // fill DL dates (row7 = Sunday, row8 = Monday); only populated cells get styled
         $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
@@ -463,7 +456,7 @@ class DocumentDataService {
             $cursor->modify('+7 days');
         }
 
-        // populating the table and formatting
+        // Format the date rows. Their values are written as formulas below.
         $dlColumns = min(6, max(count($sundays), count($mondays)));
         $colIndex = Coordinate::columnIndexFromString($startCol); // get the integer index of the starting column (e.g., 'B' -> 2)
         for ($i = 0; $i < $dlColumns; $i++) {
@@ -471,9 +464,26 @@ class DocumentDataService {
             $hasSunday = isset($sundays[$i]);
             $hasMonday = isset($mondays[$i]);
 
-            // if the current week column has a Sunday or a Monday in the current month, then write the date in the corresponding cell in row 7 or 8
             if ($hasSunday) {
-                $sheet->setCellValue($currentCol . '7', $sundays[$i]->format('d.m.Y'));
+                $sheet->getStyle($currentCol . '6')->getAlignment()
+                    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                    ->setVertical(Alignment::VERTICAL_CENTER);
+                $sheet->getStyle($currentCol . '6')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
+                $sheet->getStyle($currentCol . '6')->applyFromArray([
+                    'fill' => [
+                        'fillType' => Fill::FILL_SOLID,
+                        'startColor' => ['argb' => 'FFE7E6E6'],
+                    ],
+                    'borders' => [
+                        'allBorders' => [
+                            'borderStyle' => Border::BORDER_THIN,
+                            'color' => ['argb' => '000000'],
+                        ],
+                    ],
+                ]);
+            }
+
+            if ($hasMonday) {
                 $sheet->getStyle($currentCol . '7')->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_CENTER)
                     ->setVertical(Alignment::VERTICAL_CENTER);
@@ -491,37 +501,11 @@ class DocumentDataService {
                     ],
                 ]);
             }
-
-            if ($hasMonday) {
-                $sheet->setCellValue($currentCol . '8', $mondays[$i]->format('d.m.Y'));
-                $sheet->getStyle($currentCol . '8')->getAlignment()
-                    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
-                    ->setVertical(Alignment::VERTICAL_CENTER);
-                $sheet->getStyle($currentCol . '8')->getFont()->setBold(true)->getColor()->setARGB('FFFF9900');
-                $sheet->getStyle($currentCol . '8')->applyFromArray([
-                    'fill' => [
-                        'fillType' => Fill::FILL_SOLID,
-                        'startColor' => ['argb' => 'FFE7E6E6'],
-                    ],
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['argb' => '000000'],
-                        ],
-                    ],
-                ]);
-            }
         }
 
-        // days header
-        $sheet->setCellValue('B10', 'Zile');
-        $sheet->getStyle('B10')->getFont()->setBold(true);
-        $sheet->getStyle('B10')->getAlignment()
-            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
-            ->setVertical(Alignment::VERTICAL_CENTER);
-
-        // weeks list (starting from row 11 to leave row 9 empty/as is and row 10 for data)
-        $row = 11;
+        // weeks list starts at row 10, matching the reference workbook and the
+        // named ranges used by the Pontaj sheet.
+        $row = 10;
         $weekIndex = 1;
         foreach ($weeks as $week) {
             $validDates = array_filter($week['dates'], function($d) use ($month) {
@@ -568,6 +552,42 @@ class DocumentDataService {
             $weekIndex++;
         }
 
+        // keep the original workbook formulas active instead of storing calculated dates as text
+        // the values above are still used for the visual layout.
+        $monthFormulas = [
+            'B6' => '=IF(WEEKDAY(primazi,1)=1,primazi,primazi-WEEKDAY(primazi,1)+8)',
+            'B7' => '=IFERROR(IF(MONTH(duminică1+1)=luna,duminică1+1,""),"")',
+            'B10' => '=IFERROR(TEXT(DAY(primazi),"00")&"…"&TEXT(DAY(duminică1),"00"),"")',
+            'B11' => '=IFERROR(TEXT(DAY(luni2),"00")&"…"&TEXT(DAY(duminică2),"00"),"")',
+            'B12' => '=IFERROR(TEXT(DAY(luni3),"00")&"…"&TEXT(DAY(duminică3),"00"),"")',
+            'B13' => '=IFERROR(TEXT(DAY(luni4),"00")&"…"&TEXT(DAY(duminică4),"00"),"")',
+            'B14' => '=IF(luni5="","",TEXT(DAY(luni5),"00")&"…"&IF(duminică5="",TEXT(DAY(EOMONTH(primazi,0)),"00"),TEXT(DAY(duminică5),"00")))',
+            'B15' => '=IF(luni6="","",TEXT(DAY(luni6),"00")&"…"&IF(duminică6="",TEXT(DAY(EOMONTH(primazi,0)),"00"),TEXT(DAY(duminică6),"00")))',
+        ];
+        foreach (range(3, 7) as $index) {
+            $column = Coordinate::stringFromColumnIndex($index);
+            $previousColumn = Coordinate::stringFromColumnIndex($index - 1);
+            if (isset($sundays[$index - 2])) {
+                $monthFormulas[$column . '6'] = '=IF(MONTH(' . $previousColumn . '6+7)=luna,' . $previousColumn . '6+7,"")';
+            }
+            if (isset($mondays[$index - 2])) {
+                $monthFormulas[$column . '7'] = '=IF(MONTH(' . $previousColumn . '7+7)=luna,' . $previousColumn . '7+7,"")';
+            }
+        }
+        foreach ($monthFormulas as $cell => $formula) {
+            $sheet->setCellValue($cell, $formula);
+        }
+        foreach (range(3, 7) as $index) {
+            $column = Coordinate::stringFromColumnIndex($index);
+            if (!isset($sundays[$index - 2])) {
+                $sheet->setCellValue($column . '6', null);
+            }
+            if (!isset($mondays[$index - 2]) && $column !== 'G') {
+                $sheet->setCellValue($column . '7', null);
+            }
+        }
+        $sheet->getStyle('B6:G7')->getNumberFormat()->setFormatCode('dd.mm.yyyy');
+
         // Column widths and alignment
         $sheet->getColumnDimension('A')->setWidth(25);
         $sheet->getColumnDimension('B')->setWidth(14);
@@ -611,10 +631,23 @@ class DocumentDataService {
                 // creating new sheets for the rest of the weeks
                 $sheet = $spreadsheet->createSheet();
             }
-            $sheet->setTitle('TCMDD-sapt-' . ($index + 1));
+            $sheet->setTitle('TCMDD-săpt-' . ($index + 1));
 
             // creating template and filling in the data for the current sheet
             $this->buildSheet($sheet, $week, $month, $year, $userName, $observations, $activities);
+        }
+
+        $firstSheet = $spreadsheet->getSheet(0);
+        $spreadsheet->addNamedRange(new NamedRange('upt', $firstSheet, '$A$1'));
+        $spreadsheet->addNamedRange(new NamedRange('dep', $firstSheet, '$A$2'));
+        $spreadsheet->addNamedRange(new NamedRange('titular', $firstSheet, '$A$9'));
+
+        foreach ($spreadsheet->getWorksheetIterator() as $index => $sheet) {
+            if ($index > 0) {
+                $sheet->setCellValue('A1', '=upt');
+                $sheet->setCellValue('A2', '=dep');
+                $sheet->setCellValue('A9', '=titular');
+            }
         }
 
         // setting the Excel file to always open with first sheet active
@@ -710,10 +743,10 @@ class DocumentDataService {
         $colLetters = ['D', 'E', 'F', 'G', 'H', 'I', 'J']; // these are the columns which contain the headers of the days of the week (ex. 'D' for monday, ..., 'J' for sunday)
         
         // filling in the days of the week headers
-        foreach ($week ['dates'] as $i => $dateObj) {
+        foreach ($week['dates'] as $i => $dateObj) {
             $col = $colLetters[$i];
             $dayLabel = $days[$i] . "\n" . $dateObj->format('d') . ' ' . $shortMonths[(int)$dateObj->format('n')];
-            $sheet->setCellValue($col . '8', $dayLabel); // row 8
+            $sheet->setCellValue($col . '8', $dayLabel);
             $sheet->getStyle($col . '8')->getFont()->setBold(true);
             $sheet->getStyle($col . '8')->getAlignment()->setWrapText(true)->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }        
@@ -851,13 +884,14 @@ class DocumentDataService {
         $sheet->getStyle('A23')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         $sheet->getStyle('A23')->getFont()->setBold(true);
 
-        $grandTotal = 0;
-        foreach($dailyTotals as $c => $total) {
-            $sheet->setCellValue($c . '23', $total);
+        foreach (range('D', 'J') as $c) {
+            $sheet->setCellValue(
+                $c . '23',
+                '=COUNTIF(' . $c . '9:' . $c . '22, "A I*")+COUNTIF(' . $c . '9:' . $c . '22, "B")+COUNTIF(' . $c . '9:' . $c . '22, "C")+COUNTIF(' . $c . '9:' . $c . '22, "D*")'
+            );
             $sheet->getStyle($c . '23')->getFont()->setBold(true);
-            $grandTotal += $total;
         }
-        $sheet->setCellValue('K23', $grandTotal);
+        $sheet->setCellValue('K23', '=SUM(D23:J23)');
         $sheet->getStyle('K23')->getFont()->setBold(true);
 
         // legend
@@ -1301,12 +1335,23 @@ class DocumentDataService {
             $obsText = !empty($weekLeaves) ? implode(', ', array_unique($weekLeaves)) : '';
             $sheet->setCellValue('U' . $currentRow, $obsText);
 
-            // total hours for the current week
-            $sheet->setCellValue('V' . $currentRow, $weekTotals['V']);
+            // Keep the weekly total as an Excel formula so edits to E:T or S
+            // are reflected immediately in the downloaded workbook.
+            $sheet->setCellValue(
+                'V' . $currentRow,
+                '=SUM(E' . $currentRow . ':R' . $currentRow . ',T' . $currentRow . ',8*S' . $currentRow . ')'
+            );
             $grandTotals['V'] += $weekTotals['V'];
 
             // total working hours that should be worked for the current week (in red)
-            $sheet->setCellValue('W' . $currentRow, $weekTotals['W']);
+            $startReference = $index === 0 ? 'primazi' : 'luni' . ($index + 1);
+            $endReference = (int)end($validDates)->format('N') === 7
+                ? 'duminică' . ($index + 1)
+                : 'EOMONTH(primazi,0)';
+            $sheet->setCellValue(
+                'W' . $currentRow,
+                '=NETWORKDAYS(' . $startReference . ',' . $endReference . ')*8'
+            );
             $grandTotals['W'] += $weekTotals['W'];
             $sheet->getStyle('W' . $currentRow)->getFont()->setBold(true)->getColor()->setARGB('FFFF0000');
             $currentRow++;
@@ -1333,7 +1378,10 @@ class DocumentDataService {
 
         foreach (range('E', 'W') as $col) {
             if ($col !== 'U') {
-                $sheet->setCellValue($col . $currentRow, $grandTotals[$col]);
+                $sheet->setCellValue(
+                    $col . $currentRow,
+                    '=SUM(' . $col . '10:' . $col . $lastDataRow . ')'
+                );
                 $sheet->getStyle($col . $currentRow)->getFont()->setBold(true);
             }
         }
@@ -1407,13 +1455,63 @@ class DocumentDataService {
 
         // add "Zile Libere" sheet (holidays + leaves)
         $holidaysSheet = $spreadsheet->createSheet();
-        $holidaysSheet->setTitle('Zile Libere');
+        $holidaysSheet->setTitle('Zile_libere+CO');
         $this->buildHolidaysSheet($holidaysSheet, $year, $orthodoxEaster, $catholicEaster, $leaves);
+
+        // recreate the workbook's global names so formulas remain portable and continue to recalculate when users change the month or year
+        $spreadsheet->addNamedRange(new NamedRange('anul', $lunaSheet, '$B$1'));
+        $spreadsheet->addNamedRange(new NamedRange('luna', $lunaSheet, '$B$2'));
+        $spreadsheet->addNamedRange(new NamedRange('primazi', $lunaSheet, '$B$3'));
+        foreach (range(1, 5) as $index) {
+            $spreadsheet->addNamedRange(new NamedRange('duminică' . $index, $lunaSheet, '$' . chr(65 + $index) . '$6'));
+            $spreadsheet->addNamedRange(new NamedRange('luni' . ($index + 1), $lunaSheet, '$' . chr(65 + $index) . '$7'));
+        }
+        $spreadsheet->addNamedRange(new NamedRange('duminică6', $lunaSheet, '$G$6'));
+        $spreadsheet->addNamedRange(new NamedRange('săptămâna1', $lunaSheet, '$B$10'));
+        foreach (range(2, 6) as $index) {
+            $spreadsheet->addNamedRange(new NamedRange('săptămâna' . $index, $lunaSheet, '$B$' . (9 + $index)));
+        }
+
+        $pontajFormulas = [
+            'B5' => '=primazi',
+            'B8' => '="Perioada "&TEXT(primazi,"dd.mm.yyyy")&" ‒ "&TEXT(EOMONTH(primazi,0),"dd.mm.yyyy")',
+        ];
+        $weekRows = 0;
+        foreach ($weeks as $week) {
+            if (array_filter($week['dates'], static function ($date) use ($month): bool {
+                return (int)$date->format('n') === $month;
+            }) !== []) {
+                $weekRows++;
+            }
+        }
+        for ($weekNumber = 1; $weekNumber <= $weekRows; $weekNumber++) {
+            $pontajFormulas['B' . (9 + $weekNumber)] = '=săptămâna' . $weekNumber;
+        }
+        foreach ($pontajFormulas as $cell => $formula) {
+            $sheet->setCellValue($cell, $formula);
+        }
+        foreach ($weeks as $weekIndex => $week) {
+            $validDates = array_values(array_filter($week['dates'], static function ($date) use ($month) {
+                return (int)$date->format('n') === $month;
+            }));
+            if ($validDates === [] || $weekIndex > 5) {
+                continue;
+            }
+
+            $row = 10 + $weekIndex;
+            $start = $weekIndex === 0 ? 'primazi' : 'luni' . ($weekIndex + 1);
+            $endsOnSunday = (int)end($validDates)->format('N') === 7;
+            $end = $endsOnSunday ? 'duminică' . ($weekIndex + 1) : 'EOMONTH(primazi,0)';
+            $sheet->setCellValue('W' . $row, '=NETWORKDAYS(' . $start . ',' . $end . ')*8');
+        }
+        $sheet->getStyle('B5')->getNumberFormat()->setFormatCode('[$-ro-RO]mmmm yyyy');
 
         $spreadsheet->setActiveSheetIndex(0);
 
         $tempFile = $this->tempManager->getTemporaryFile('.xlsx');
         $writer = new Xlsx($spreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->setForceFullCalc(true);
         $writer->save($tempFile);
 
         return $tempFile;

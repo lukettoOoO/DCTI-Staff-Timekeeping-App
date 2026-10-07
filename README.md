@@ -62,7 +62,7 @@ Logging your activities and generating official documents is a simple 3-step pro
 4. **Observations**: Add text comments (e.g., delegations or special projects) to be appended at the bottom of the annex.
 5. Click **Download Excel** on the respective cards:
    * **Timesheet Annex**: Generates weekly sheets detailing day-by-day activities.
-   * **Monthly Timesheet**: Generates a monthly summary sheet, calendar day grid ("Luna"), and holidays overview ("Zile Libere").
+   * **Monthly Timesheet**: Generates a monthly summary sheet ("Pontaj"), calendar day grid ("Luna"), and holidays/leave overview ("Zile_libere+CO"). The generated workbook preserves the reference document's functional Excel formulas and named ranges, so dates and totals can be recalculated after editing.
 
 ---
 
@@ -251,4 +251,3 @@ Detailed architectural documentation can be found in the `docs/` directory:
 
 Mihuț Luca-Adrian - luca.mihut@student.upt.ro
 Project Coordinators: Răzvan Cioargă, Valentin Stângaciu
-
