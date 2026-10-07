@@ -11,5 +11,6 @@
 /js/
 /css/
 /build/
-/dist/
+/dist/*
+!/dist/dctistafftimekeepingapp.tar.gz
 

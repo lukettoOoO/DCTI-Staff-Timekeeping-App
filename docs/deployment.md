@@ -27,18 +27,18 @@ Deploying or updating the application requires only **3 standard shell commands*
 Before deploying, fetch the pre-built `.tar.gz` package onto your target server into `/tmp`:
 
 ```bash
-# Option A: Download directly using wget
-wget https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/releases/v1.0.4/downloads/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
+# Option A: Download directly using wget (standalone pre-built package ~2.0 MB)
+wget https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/raw/main/dist/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
 
 # Option B: Download using curl
-curl -fsSL "https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/releases/v1.0.4/downloads/dctistafftimekeepingapp.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
+curl -fsSL "https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/raw/main/dist/dctistafftimekeepingapp.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
 ```
 
-> [!TIP]
-> If the GitLab repository requires authentication on your server, provide your GitLab Personal Access Token:
-> ```bash
-> curl -fsSL --header "PRIVATE-TOKEN: <your_token>" "https://gitlab.upt.ro/api/v4/projects/<project_id>/packages/generic/dctistafftimekeepingapp/1.0.4/dctistafftimekeepingapp.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
-> ```
+> [!NOTE]
+> * **Standalone Production Archive (`dist/dctistafftimekeepingapp.tar.gz` - Recommended)**:
+>   Bundles all compiled frontend assets (`js/`, `css/`) and production PHP dependencies (`vendor/`). Extract directly and run immediately with **0 build tools**.
+> * **Git Archive Source Code (`/-/archive/v1.0.4/dcti-staff-timekeeping-app-v1.0.4.tar.gz`)**:
+>   Raw uncompiled source tree. If downloading the git source archive, you must manually run `npm install && npm run build` and `composer install --no-dev` before enabling the app in Nextcloud.
 
 ---
 
