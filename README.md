@@ -133,7 +133,7 @@ Production servers do **not** need Node.js or Composer installed.
 
 1. **Download the latest release archive from GitLab UPT:**
    ```bash
-   wget https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/releases/v1.0.4/downloads/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
+   wget https://gitlab.upt.ro/-/project/3650/uploads/b42465a3ac14feaf973ec1221bbed845/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
    ```
 
 2. **Extract to your Nextcloud server's `apps` (or `custom_apps`) directory:**
@@ -142,7 +142,7 @@ Production servers do **not** need Node.js or Composer installed.
    sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /var/www/nextcloud/apps/
 
    # On Nextcloud AIO (Docker):
-   sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
+   sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
    ```
 
 3. **Set permissions:**
@@ -151,7 +151,7 @@ Production servers do **not** need Node.js or Composer installed.
    sudo chown -R www-data:www-data /var/www/nextcloud/apps/dctistafftimekeepingapp
 
    # On Nextcloud AIO (Docker):
-   sudo chown -R 33:33 /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp
+   sudo chown -R 33:33 /var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp
    ```
 
 4. **Enable the application via OCC:**

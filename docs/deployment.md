@@ -42,14 +42,14 @@ Run the corresponding 3 commands depending on the server and installed Nextcloud
 
 ### A. Nextcloud AIO (All-in-One Docker)
 *(Default web server user in container is UID `33:33`)*
-*(Note: Adjust the path if your Docker volume root is mounted under `/srv/docker-data/...` or `/var/lib/docker/...`)*
+*(Note: Standard Docker volume path is `/var/lib/docker/volumes/...`; adjust if your host mounts volumes elsewhere)*
 
 ```bash
 # 1. Extract tarball into custom_apps volume
-sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
+sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
 
 # 2. Set ownership to UID 33 (container www-data user)
-sudo chown -R 33:33 /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp
+sudo chown -R 33:33 /var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp
 
 # 3. Enable application in container
 sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:enable dctistafftimekeepingapp
