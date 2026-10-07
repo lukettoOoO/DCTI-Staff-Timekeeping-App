@@ -94,6 +94,25 @@ export function getWeekKey(year: number, month: number, weekIndex: number): stri
 }
 
 /**
+ * Returns an array of { year, month } objects for a given number of consecutive months (default 6)
+ * starting from the specified year and month.
+ * @param startYear - The starting year.
+ * @param startMonth - The starting month (0-11).
+ * @param count - The number of consecutive months (default 6).
+ * @return Array of { year: number, month: number }
+ */
+export function getConsecutiveMonths(startYear: number, startMonth: number, count: number = 6): Array<{ year: number, month: number }> {
+	const monthsSpan: Array<{ year: number, month: number }> = []
+	for (let i = 0; i < count; i++) {
+		const totalMonths = startMonth + i
+		const targetYear = startYear + Math.floor(totalMonths / 12)
+		const targetMonth = totalMonths % 12
+		monthsSpan.push({ year: targetYear, month: targetMonth })
+	}
+	return monthsSpan
+}
+
+/**
  * Calculates the Orthodox Easter date for a given year using Gauss's Easter algorithm.
  * More info here: https://en.wikipedia.org/wiki/Date_of_Easter#Gauss'_Easter_algorithm
  * @param year - The year.

@@ -1,5 +1,8 @@
 {
     "intelephense.environment.includePaths": [
-        "vendor/nextcloud/ocp"
+        "/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp/vendor/nextcloud/ocp",
+        "/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp/vendor/nextcloud/ocp/OCP",
+        "${workspaceFolder}/vendor/nextcloud/ocp",
+        "${workspaceFolder}/vendor/nextcloud/ocp/OCP"
     ]
 }

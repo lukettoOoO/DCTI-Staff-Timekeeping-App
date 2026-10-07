@@ -48,7 +48,7 @@ Logging your activities and generating official documents is a simple 3-step pro
 3. **Interactive Adjustments**:
    * **Drag-and-Drop**: Drag any activity card to move it to a different day or time slot.
    * **Resize**: Hover over the top or bottom of a card and drag the handles to expand or shrink the duration (computes in 1-hour increments).
-   * **Edit Scope**: Moving, resizing, or deleting a card triggers the scope modal. Choose **Apply to current week only** (decouples this instance) or **Apply to all weeks** (updates the recurring series).
+   * **Edit Scope**: Moving, resizing, or deleting a card triggers the scope modal. Choose **Apply to current week only** (decouples this instance) or **Apply to all weeks** (updates the recurring series across 6 consecutive months starting from the selected calendar month).
    * **Manual Add**: Click on any empty cell or the **Add Activity** button to manually log an activity (ex. research, administrative duties).
 4. To wipe the calendar and start fresh, click **Reset**.
 

@@ -760,11 +760,39 @@ class DocumentDataService {
             return $a['week_key'] === $week['key'];
         });
 
+        // Identify delegation days in the current week (only valid days in the current month, not holidays)
+        // A delegation day overrides any other activities on that day.
+        $delegationTypes = ['Deplasare internă', 'Deplasare externă'];
+        $delegationDays = [];
+        foreach ($weekActivities as $act) {
+            $dayName = $act['day'] ?? '';
+            $type = $act['type'] ?? '';
+            if (in_array($type, $delegationTypes)) {
+                if (isset($dayColumnMap[$dayName])) {
+                    $dayIndex = array_search($dayName, array_keys($dayColumnMap));
+                    $dateObj = $week['dates'][$dayIndex];
+                    $isOtherMonth = (int)$dateObj->format('n') !== $month;
+                    $isHoliday = in_array($dateObj->format('m-d'), $holidays);
+                    if (!$isOtherMonth && !$isHoliday) {
+                        $abbr = ($type === 'Deplasare externă') ? 'DE' : 'DI';
+                        if (!isset($delegationDays[$dayName]) || $abbr === 'DE') {
+                            $delegationDays[$dayName] = $abbr;
+                        }
+                    }
+                }
+            }
+        }
+
         // fill activities
         foreach ($weekActivities as $act) {
             $dayName = $act['day'];
             if(!isset($dayColumnMap[$dayName])) {
                 continue; // if not a valid name of day, skip
+            }
+
+            // If day is a delegation day, skip regular activity processing (delegation overrides the entire day)
+            if (isset($delegationDays[$dayName])) {
+                continue;
             }
 
             $dayIndex = array_search($dayName, array_keys($dayColumnMap)); // returns the index of the day of the week (0-6)
@@ -802,6 +830,19 @@ class DocumentDataService {
                     }
                 }
             }
+        }
+
+        // Inject 8-hour block for delegation days (08:00 - 16:00, rows 9 to 16)
+        foreach ($delegationDays as $dayName => $abbr) {
+            $colLetter = $dayColumnMap[$dayName];
+            for ($targetRow = 9; $targetRow <= 16; $targetRow++) {
+                $sheet->setCellValue($colLetter . $targetRow, $abbr);
+                $sheet->getStyle($colLetter . $targetRow)->getFont()->setBold(true);
+            }
+            for ($targetRow = 17; $targetRow <= 22; $targetRow++) {
+                $sheet->setCellValue($colLetter . $targetRow, '-');
+            }
+            $dailyTotals[$colLetter] = 8;
         }
 
         // total row (grand total)
@@ -1183,9 +1224,34 @@ class DocumentDataService {
                 return $a['week_key'] === $week['key'];
             });
 
-            // iterate through each actvity in the current week
+            // Identify delegation days in the current week (only valid days in the current month, not holidays)
+            // A delegation day overrides any other activities on that day.
+            $delegationDaysInWeek = [];
             foreach ($weekActivities as $act) {
-                $dayName = $act['day']; // get the day of the week (monday-sunday)
+                $dayName = $act['day'] ?? '';
+                $type = $act['type'] ?? '';
+                if (in_array($type, $delegationTypes)) {
+                    $dayIndex = array_search($dayName, $dayColumnMap);
+                    if ($dayIndex !== false) {
+                        $dateObj = $week['dates'][$dayIndex];
+                        if ((int)$dateObj->format('n') === $month && !in_array($dateObj->format('m-d'), $holidays)) {
+                            $delNote = strtolower($type);
+                            if (!isset($delegationDaysInWeek[$dayName]) || $type === 'Deplasare externă') {
+                                $delegationDaysInWeek[$dayName] = $delNote;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // iterate through each activity in the current week
+            foreach ($weekActivities as $act) {
+                $dayName = $act['day'] ?? '';
+                // If this day is a delegation day, skip regular activity processing (delegation overrides the entire day)
+                if (isset($delegationDaysInWeek[$dayName])) {
+                    continue;
+                }
+
                 $dayIndex = array_search($dayName, $dayColumnMap); // get the index of the day of the week in the `dayColumnMap` array
                 if ($dayIndex === false) continue; // if day is not valid, skip
                 
@@ -1203,14 +1269,22 @@ class DocumentDataService {
                     $col = $typeToColumn[$type]; // get the column letter for the current activity type
                     $weekTotals[$col] += $duration; // add the duration to the total hours for the current column
                     $weekTotals['V'] += $duration; // add the duration to the total hours for the current week
-                } elseif (in_array($type, $delegationTypes)) { // if the current activity type is found in the `delegationTypes` array
-                    $weekTotals['S'] += $duration; // add the duration to the total hours for the current column
-                    $weekTotals['V'] += $duration; // add the duration to the total hours for the current week
                 } elseif (isset($leaveTypes[$type])) { // if the current activity type is found in the `leaveTypes` array
                     $weekLeaves[] = $leaveTypes[$type]; // add the leave type to the `weekLeaves` array
                 } else { // if the current activity type is not found in any of the above arrays (other activites => 'ore Alte Activitati')
                     $weekTotals['T'] += $duration; // add the duration to the total hours for the current column
                     $weekTotals['V'] += $duration; // add the duration to the total hours for the current week
+                }
+            }
+
+            // Apply delegation days for the current week:
+            // 1 day in Column S ("Zile Delegație"), 8 hours in Column V ("TOTAL ore"), and note in Column U ("Observații")
+            $delegationDayCount = count($delegationDaysInWeek);
+            if ($delegationDayCount > 0) {
+                $weekTotals['S'] += $delegationDayCount;
+                $weekTotals['V'] += $delegationDayCount * 8;
+                foreach ($delegationDaysInWeek as $delNote) {
+                    $weekLeaves[] = $delNote;
                 }
             }
 

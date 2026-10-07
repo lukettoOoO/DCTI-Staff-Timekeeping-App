@@ -8,7 +8,7 @@ import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { timeSlots } from '../constants/activities' // used for the manual add modal
 import { isMyCourse } from '../utils/activityUtils' // used to check if an activity belongs to the current user
-import { getWeeksForMonth, getWeekKey, isValidTargetDay } from '../utils/dateUtils' // used to get the weeks for a month and to check if a day is valid
+import { getWeeksForMonth, getWeekKey, isValidTargetDay, getConsecutiveMonths } from '../utils/dateUtils' // used to get the weeks for a month, week keys, check valid days, and calculate consecutive months
 import { useCalendarState } from '../composables/useCalendarState' // used to manage the calendar state
 import type { Course } from '../utils/activityUtils' // used to define the type of a course
 import { useActivityInteraction } from '../composables/useActivityInteraction' // used to handle the drag, drop, and resize logic for activities
@@ -106,7 +106,7 @@ const currentWeekCoursesMap = computed(() => {
 })
 
 /**
- * Checks if the new activity will overlap with any existing activities when applied to all weeks (previous, current, and next year)
+ * Checks if the new activity will overlap with any existing activities when applied to all weeks (across 6 consecutive months starting from the selected calendar month)
  * @return boolean - true if there is an overlap, false otherwise
  */
 function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
@@ -118,20 +118,16 @@ function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
 	const startHour = parseInt(newActivity.value.start_time?.split(':')[0] ?? '0', 10)
 	const endHour = parseInt(newActivity.value.end_time?.split(':')[0] ?? '0', 10)
 
-	// build the set of all weeks where the activity will be applied
-	// we apply it to previous, current and next year based on calendar selection
-	const baseYear = currentYear.value
-	const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
+	// build the set of all weeks where the activity will be applied (6 consecutive months from current selected month)
 	const targetWeeks = new Set<string>()
+	const targetMonths = getConsecutiveMonths(currentYear.value, currentMonth.value, 6)
 
-	// build the span of weeks over which the edits are being applied based on the span of years
-	for (const year of yearsSpan) {
-		for (let month = 0; month < 12; month++) {
-			const weeks = getWeeksForMonth(year, month)
-			for (let w = 0; w < weeks.length; w++) {
-				if (isValidTargetDay(year, month, w, targetDay)) {
-					targetWeeks.add(getWeekKey(year, month, w))
-				}
+	// build the span of weeks over which the edits are being applied based on 6 consecutive months
+	for (const { year, month } of targetMonths) {
+		const weeks = getWeeksForMonth(year, month)
+		for (let w = 0; w < weeks.length; w++) {
+			if (isValidTargetDay(year, month, w, targetDay)) {
+				targetWeeks.add(getWeekKey(year, month, w))
 			}
 		}
 	}
@@ -351,29 +347,26 @@ async function persistActivity() {
 	try {
 		const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value)
 
-		// if creating a NEW activity and applying to ALL weeks
+		// if creating a NEW activity and applying to ALL weeks (spans 6 consecutive months from current selected month)
 		if (!editingCourse.value && selectedEditScope.value === 'all') {
 			const coursesToBulkSave: Course[] = []
-			const baseYear = currentYear.value
-			const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
+			const targetMonths = getConsecutiveMonths(currentYear.value, currentMonth.value, 6)
 			// all recurring activities have the same parent activity id
 			const parentActivityId = Math.floor(Math.random() * 1000000000)
 
-			// build the list based on the recurring activity in the span of this year, previous year and next year based on the current year
-			for (const year of yearsSpan) {
-				for (let month = 0; month < 12; month++) {
-					const weeksCount = getWeeksForMonth(year, month).length
-					for (let w = 0; w < weeksCount; w++) {
-						if (isValidTargetDay(year, month, w, newActivity.value.day!)) {
-							const weekKey = getWeekKey(year, month, w)
-							coursesToBulkSave.push({
-								...newActivity.value,
-								id: undefined,
-								week_key: weekKey,
-								parent_activity_id: parentActivityId,
-								edit_scope: 'all',
-							} as Course)
-						}
+			// build the list based on the recurring activity in the span of 6 consecutive months
+			for (const { year, month } of targetMonths) {
+				const weeksCount = getWeeksForMonth(year, month).length
+				for (let w = 0; w < weeksCount; w++) {
+					if (isValidTargetDay(year, month, w, newActivity.value.day!)) {
+						const weekKey = getWeekKey(year, month, w)
+						coursesToBulkSave.push({
+							...newActivity.value,
+							id: undefined,
+							week_key: weekKey,
+							parent_activity_id: parentActivityId,
+							edit_scope: 'all',
+						} as Course)
 					}
 				}
 			}
@@ -515,8 +508,7 @@ async function initializeCourses() {
 		let skippedCount = 0
 		const coursesToBulkSave: Course[] = []
 
-		const baseYear = currentYear.value
-		const yearsSpan: number[] = [baseYear - 1, baseYear, baseYear + 1]
+		const targetMonths = getConsecutiveMonths(currentYear.value, currentMonth.value, 6)
 
 		// pre-group existing courses by week for O(1) lookup during bulk generation
 		const coursesByWeek = new Map<string, Course[]>()
@@ -531,13 +523,11 @@ async function initializeCourses() {
 		const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] // this is an array of the days of the week
 		for (const day of daysOfWeek) { // this loops through the days of the week
 			const weeksForDay: string[] = [] // this is an array of the week keys for that day
-			for (const year of yearsSpan) { // this is an array of the years to check
-				for (let month = 0; month < 12; month++) { // this loops through the months of the year
-					const weeksCount = getWeeksForMonth(year, month).length // this gets the number of weeks in the current month
-					for (let w = 0; w < weeksCount; w++) { // this loops through the weeks of the current month
-						if (isValidTargetDay(year, month, w, day)) { // this checks if the current week is a valid target day
-							weeksForDay.push(getWeekKey(year, month, w)) // this pushes the current week key into the weeksForDay array
-						}
+			for (const { year, month } of targetMonths) { // loops through the 6 consecutive months
+				const weeksCount = getWeeksForMonth(year, month).length // this gets the number of weeks in the current month
+				for (let w = 0; w < weeksCount; w++) { // this loops through the weeks of the current month
+					if (isValidTargetDay(year, month, w, day)) { // this checks if the current week is a valid target day
+						weeksForDay.push(getWeekKey(year, month, w)) // this pushes the current week key into the weeksForDay array
 					}
 				}
 			}
