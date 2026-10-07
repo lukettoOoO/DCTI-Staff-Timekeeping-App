@@ -125,33 +125,46 @@ curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 
-### 1. Get the Files (Clone or Copy)
-You can deploy the app either by cloning the repository directly on your server or by copying a pre-built directory from your local machine.
+### Production Deployment (Pre-built Release Archive)
 
-#### Option A: Clone the Repository directly (Recommended)
-You can clone the repository directly into your Nextcloud server's `custom_apps` directory.
+Production servers do **not** need Node.js or Composer installed.
 
-1. **Navigate to the custom_apps directory:**
-   * **For Nextcloud AIO (Docker):** `/var/lib/docker/volumes/nextcloud_aio_nextcloud/_data/custom_apps/` (or your custom path like `/srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/`)
-   * **For Bare Metal:** `/var/www/nextcloud/custom_apps/`
-
-2. **Clone the repository:**
+1. **Download the latest release archive from GitLab UPT:**
    ```bash
-   git clone https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app.git dctistafftimekeepingapp
+   wget https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/releases/v1.0.4/downloads/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
    ```
 
-3. **Navigate into the project directory:**
+2. **Extract to your Nextcloud server's `apps` (or `custom_apps`) directory:**
    ```bash
-   cd dctistafftimekeepingapp
+   # On Bare-Metal:
+   sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /var/www/nextcloud/apps/
+
+   # On Nextcloud AIO (Docker):
+   sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
    ```
 
-#### Option B: Local Build and Manual Copy
-If you choose to compile assets locally and manually transfer them:
-1. Clone the repository on your local development/build machine.
-2. Build frontend and backend dependencies locally (see Step 2 below).
-3. Copy the entire `dctistafftimekeepingapp` folder to your Nextcloud server's `custom_apps` directory.
+3. **Set permissions:**
+   ```bash
+   # On Bare-Metal Debian/Ubuntu:
+   sudo chown -R www-data:www-data /var/www/nextcloud/apps/dctistafftimekeepingapp
+
+   # On Nextcloud AIO (Docker):
+   sudo chown -R 33:33 /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp
+   ```
+
+4. **Enable the application via OCC:**
+   ```bash
+   # On Bare-Metal Debian/Ubuntu:
+   sudo -u www-data php /var/www/nextcloud/occ app:enable dctistafftimekeepingapp
+
+   # On Nextcloud AIO (Docker):
+   sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:enable dctistafftimekeepingapp
+   ```
 
 ---
+
+### Alternative: Development Setup (Build from Git)
+If developing locally or contributing to the codebase:
 
 ### 2. Build & Install Dependencies
 Run these commands in the `dctistafftimekeepingapp` project root (either on your server if using Option A, or on your local machine if using Option B):

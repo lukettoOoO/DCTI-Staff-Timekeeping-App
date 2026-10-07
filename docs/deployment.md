@@ -22,18 +22,37 @@ Deploying or updating the application requires only **3 standard shell commands*
 
 ---
 
-## 2. Server Deployment (Copy-Paste Commands)
+## 2. Step 0: Download the Release Archive (GitLab UPT)
+
+Before deploying, fetch the pre-built `.tar.gz` package onto your target server into `/tmp`:
+
+```bash
+# Option A: Download directly using wget
+wget https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/releases/v1.0.4/downloads/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
+
+# Option B: Download using curl
+curl -fsSL "https://gitlab.upt.ro/luca.mihut/dcti-staff-timekeeping-app/-/releases/v1.0.4/downloads/dctistafftimekeepingapp.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
+```
+
+> [!TIP]
+> If the GitLab repository requires authentication on your server, provide your GitLab Personal Access Token:
+> ```bash
+> curl -fsSL --header "PRIVATE-TOKEN: <your_token>" "https://gitlab.upt.ro/api/v4/projects/<project_id>/packages/generic/dctistafftimekeepingapp/1.0.4/dctistafftimekeepingapp.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
+> ```
+
+---
+
+## 3. Server Deployment (Copy-Paste Commands)
 
 Run the corresponding 3 commands depending on the server and installed Nextcloud service:
 
 ### A. Nextcloud AIO (All-in-One Docker)
 *(Default web server user in container is UID `33:33`)*
-*(!!! Paths/docker might be at different locations but the nextcloud directory structure should be the same)*
+*(Note: Adjust the path if your Docker volume root is mounted under `/srv/docker-data/...` or `/var/lib/docker/...`)*
 
 ```bash
 # 1. Extract tarball into custom_apps volume
-# OR if the docker volumes are at a different location please use that path and make sure it is in the specific custom_apps Nextcloud volume server
-sudo tar -xzf dctistafftimekeepingapp.tar.gz -C /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
+sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/
 
 # 2. Set ownership to UID 33 (container www-data user)
 sudo chown -R 33:33 /srv/docker-data/volumes/nextcloud_aio_nextcloud/_data/custom_apps/dctistafftimekeepingapp
@@ -45,14 +64,13 @@ sudo docker exec --user www-data nextcloud-aio-nextcloud php occ app:enable dcti
 ---
 
 ### B. Bare-Metal Ubuntu / Debian (Apache or Nginx + PHP-FPM)
-*(!!! Paths/docker might be at different locations but the nextcloud directory structure should be the same)*
 
 ```bash
-# 1. Extract tarball into custom_apps directory
-sudo tar -xzf dctistafftimekeepingapp.tar.gz -C /var/www/nextcloud/custom_apps/
+# 1. Extract tarball into apps or custom_apps directory
+sudo tar -xzf /tmp/dctistafftimekeepingapp.tar.gz -C /var/www/nextcloud/apps/
 
 # 2. Set ownership to www-data
-sudo chown -R www-data:www-data /var/www/nextcloud/custom_apps/dctistafftimekeepingapp
+sudo chown -R www-data:www-data /var/www/nextcloud/apps/dctistafftimekeepingapp
 
 # 3. Enable application via OCC
 sudo -u www-data php /var/www/nextcloud/occ app:enable dctistafftimekeepingapp
