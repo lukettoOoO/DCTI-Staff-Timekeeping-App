@@ -45,7 +45,7 @@ class PageController extends Controller {
     #[NoCSRFRequired] // this annotation is used to indicate that this route does not require CSRF protection
     #[NoAdminRequired] // this annotation is used to indicate that this route does not require admin privileges
     #[FrontpageRoute(verb: 'GET', url: '/')] // this annotation is used to indicate that this route responds to a GET request from the Nextcloud sidebar, and the URL is "/"
-	public function index(?string $getParameter): TemplateResponse {
+	public function index(?string $getParameter = null): TemplateResponse {
 		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent()); // dispatches an event to render the reference sidebar if needed
 		return new TemplateResponse(Application::APP_ID, 'index'); // calls templates/index.php template that loads up the frontend vue app
 	}

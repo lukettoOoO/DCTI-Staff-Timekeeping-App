@@ -987,7 +987,7 @@ class DocumentDataService {
      * @param array $leaves - Array of leaves to be included in the timesheet
      * @return string|null - Path to the generated timesheet
      */
-    public function generateMonthlyTimesheetTemplate(array $activities, array $observations = [], string $userName = '', int $month = null, int $year = null, string $academicRank = '', string $crtNumber = '1', string $orthodoxEaster = '', string $catholicEaster = '', array $leaves = []) {
+    public function generateMonthlyTimesheetTemplate(array $activities, array $observations = [], string $userName = '', ?int $month = null, ?int $year = null, string $academicRank = '', string $crtNumber = '1', string $orthodoxEaster = '', string $catholicEaster = '', array $leaves = []) {
         if ($month === null) $month = (int)date('n');
         if ($year === null) $year = (int)date('Y');
 
