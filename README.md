@@ -93,19 +93,23 @@ dctistafftimekeepingapp/
 
 ---
 
-## App Setup & Installation
+## App Setup & Deployment
+
+> [!TIP]
+> For the complete, uniform deployment guide covering all architectures (**Nextcloud AIO, Docker Compose, Bare-Metal Ubuntu/Debian, RHEL/Rocky with SELinux, Snap, and Kubernetes**) as well as zero-downtime updates and automated scripts, refer to the **[Universal Deployment Guide](docs/deployment.md)**.
 
 ### Prerequisites:
 
 #### On the Nextcloud Server (Runtime Environment):
-* **Nextcloud Version:** Compatible with **Nextcloud 31** up to **Nextcloud 33** (as defined in `appinfo/info.xml`).
+* **Nextcloud Version:** Compatible with **Nextcloud 31** up to **Nextcloud 40** (as defined in `appinfo/info.xml`).
 * **PHP Version:** Compatible with **PHP 8.1 or higher** (as defined in `composer.json`).
 * **PHP Extensions:** The app uses `PhpSpreadsheet` for Excel parsing and generation. The PHP runtime running Nextcloud **must** have these extensions enabled:
   * `php-gd` (for chart and image processing. **Pre-installed in Nextcloud AIO / Docker**; must be installed manually on Bare Metal via `apt install php-gd`).
   * `php-zip` (required to read/write compressed `.xlsx` files. **Pre-installed in Nextcloud AIO / Docker**; must be installed manually on Bare Metal via `apt install php-zip`).
   * `php-xml`, `php-mbstring`, and `php-json` (already active, as they are standard requirements for Nextcloud itself).
+* **PHP Memory Limit:** Recommended `512M` or higher for generating multi-sheet timesheet workbooks.
 
-#### On the Build / Installation Machine (only required during setup/development, NOT by end-users):
+#### On the Build / Installation Machine (only required during packaging/development, NOT on production servers):
 * **Composer:** Required to install PHP backend dependencies (like `PhpSpreadsheet`).
 * **PHP CLI & Extensions:** PHP 8.1+ with CLI tools and the `php-mbstring`, `php-xml`, `php-zip`, `php-gd` extensions (needed by Composer and dev tools).
 * **Node.js & npm:** Required to compile the frontend assets (Node.js v20+ or v24+, npm v10+ or v11+).
@@ -236,7 +240,8 @@ sudo -u apache php /var/www/html/nextcloud/occ app:update dctistafftimekeepingap
 ---
 
 ## Documentation Links:
-Detailed architectural documentation can be found in the `docs/` directory:
+Detailed architectural and operational documentation can be found in the `docs/` directory:
+* [Universal Deployment Guide](docs/deployment.md) - Full deployment matrix across all server flavors, updates & troubleshooting
 * [Backend Database Architecture](docs/backend-db.md)
 * [Backend PHP & Nextcloud APIs](docs/backend-api.md)
 * [Frontend Vue 3 & Interaction Logic](docs/frontend-vue.md)
