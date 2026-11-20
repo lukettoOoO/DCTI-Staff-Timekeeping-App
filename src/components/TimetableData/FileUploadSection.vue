@@ -11,7 +11,7 @@ import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { calculateDuration } from '../../utils/activityUtils'
 
-const emit = defineEmits(['uploadComplete', 'showInfo']) // function that emits events to parent components
+const emit = defineEmits(['uploadComplete', 'showInfo', 'showDownloadInfo']) // function that emits events to parent components
 
 const fileInput = ref<HTMLInputElement | null>(null) // reactive ref that holds the HTML input element that handles file uploads
 const uploadStatus = ref('') // reactive ref that holds the upload status which renders the text shown in the UI like "Uploading...", "File uploaded successfully!" or error messages
@@ -142,16 +142,30 @@ async function submitForm() {
 			Upload a timetable .xlsx file
 		</h2>
 
-		<!-- button to trigger the infomodal containing format details -->
-		<div style="margin-bottom: 12px;">
-			<button type="button"
-				class="button"
-				title="Timetable Format Info"
-				style="padding: 4px 10px; font-weight: bold; font-size: 14px;"
-				@click="$emit('showInfo')">
-				See ideal timetable format
-			</button>
+		<div style="display: flex-wrap; gap: 12px;">
+			<!-- button to trigger the infomodal containing format details -->
+			<div style="margin-bottom: 12px; margin-right: 12px;">
+				<button type="button"
+					class="button"
+					title="Timetable Format Info"
+					style="padding: 4px 10px; font-weight: bold; font-size: 14px;"
+					@click="$emit('showInfo')">
+					See ideal timetable format
+				</button>
+			</div>
+
+			<!-- button to trigger the infomodal containing details on how to download the timetable-->
+			<div style="margin-bottom: 12px;">
+				<button type="button"
+					class="button"
+					title="Timetable Download Info"
+					style="padding: 4px 10px; font-weight: bold; font-size: 14px;"
+					@click="$emit('showDownloadInfo')">
+					See how to download the timetable
+				</button>
+			</div>
 		</div>
+
 		<p>Please select an Excel file to extract the timetable data.</p>
 
 		<!-- upload form that submits the file to the backend and prevents browser reload -->

@@ -7,10 +7,12 @@ import { showToast } from '../utils/toastUtils'
 import FileUploadSection from '../components/TimetableData/FileUploadSection.vue' // the section responsible for the upload form
 import ExtractedCoursesTable from '../components/TimetableData/ExtractedCoursesTable.vue' // the interactive table where the user can edit/delete/claim extracted activities from the timetable
 import InfoModal from '../components/TimetableData/InfoModal.vue' // the modal that displays general information about the ideal structure of the Excel file
+import DownloadInfoModal from '../components/TimetableData/DownloadInfoModal.vue' // the modal that displays information about how to download the timetable from UPT Sharepoint
 
 const coursesList = ref<Course[]>([]) // holds the array of extracted activities from the uploaded Excel timetable (initially empty)
 const currentUser = ref<string>('') // holds the username of the currently logged-in Nextcloud user
 const showInfoModal = ref(false) // controls the visibility of the InfoModal (true = visible, false = hidden)
+const showDownloadInfoModal = ref(false) // controls the visibility of the DownloadInfoModal (true = visible, false = hidden)
 
 const emit = defineEmits(['goToView', 'fileUploaded']) // function that emits events to parent components
 
@@ -78,6 +80,7 @@ function handleUploadComplete(data: { courses: Course[], user: string }) {
 		<!-- file upload section that handles the file selection and upload progress -->
 		<FileUploadSection
 			@show-info="showInfoModal = true"
+			@show-download-info="showDownloadInfoModal = true"
 			@upload-complete="handleUploadComplete" />
 
 		<!-- navigate to next step button -->
@@ -95,6 +98,8 @@ function handleUploadComplete(data: { courses: Course[], user: string }) {
 
 		<!-- modal that shows help information about the spreadsheet structure -->
 		<InfoModal v-if="showInfoModal" @close="showInfoModal = false" />
+		<!-- modal that shows help information about downloading the timetable from UPT Sharepoint -->
+		<DownloadInfoModal v-if="showDownloadInfoModal" @close="showDownloadInfoModal = false" />
 	</div>
 </template>
 
