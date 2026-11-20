@@ -346,7 +346,7 @@ class DocumentDataService {
             }
         }
 
-        // 3. Render Total row specifically on the block where leaves end
+        // render Total row specifically on the block where leaves end
         if (count($leaves) > 0) {
             $totalRow = 4 + count($leaves);
 
@@ -427,10 +427,13 @@ class DocumentDataService {
         $startCol = 'B';
         $thinBorder = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => '000000']]]];
         $sheet->setCellValue('A7', 'Luni');
+        $sheet->setCellValue('A6', 'Duminică');
         $sheet->getStyle('A7')->getFont()->setBold(true);
         $sheet->getStyle('A7')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A6')->getFont()->setBold(true);
+        $sheet->getStyle('A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
 
-        // fill DL dates (row7 = Sunday, row8 = Monday); only populated cells get styled
+        // fill DL dates (row6 = Sunday, row7 = Monday); only populated cells get styled
         $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
         $lastDayOfMonth = (clone $firstDayOfMonth)->modify('last day of this month');
 
@@ -548,8 +551,8 @@ class DocumentDataService {
                 $sheet->getStyle('B' . $row)->applyFromArray($orangeFill);
             }
 
-            $row++;
-            $weekIndex++;
+            $row++; // move to next row
+            $weekIndex++; // increment week index (Săptămâna 1, Săptămâna 2, ...)
         }
 
         // keep the original workbook formulas active instead of storing calculated dates as text
@@ -642,6 +645,7 @@ class DocumentDataService {
         $spreadsheet->addNamedRange(new NamedRange('dep', $firstSheet, '$A$2'));
         $spreadsheet->addNamedRange(new NamedRange('titular', $firstSheet, '$A$9'));
 
+        // adding formulas to the first cell of each sheet (except the first one) to reference the named ranges in the first sheet
         foreach ($spreadsheet->getWorksheetIterator() as $index => $sheet) {
             if ($index > 0) {
                 $sheet->setCellValue('A1', '=upt');
@@ -1510,6 +1514,7 @@ class DocumentDataService {
 
         $tempFile = $this->tempManager->getTemporaryFile('.xlsx');
         $writer = new Xlsx($spreadsheet);
+        // php will not calculate formulas, but Excel will recalculate them when the user opens the file
         $writer->setPreCalculateFormulas(false);
         $writer->setForceFullCalc(true);
         $writer->save($tempFile);

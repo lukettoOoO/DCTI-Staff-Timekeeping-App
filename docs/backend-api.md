@@ -436,6 +436,27 @@ $sheet->setCellValue('A1', 'Universitatea Politehnica Timișoara');
 // can also include line breaks if WrapText is enabled
 $sheet->setCellValue('A7', "Nume și prenume\ncadru didactic");
 ```
+- **Writing formulas to cells:**
+```php
+// Strings starting with '=' are automatically interpreted as formulas by PhpSpreadsheet and Excel
+$sheet->setCellValue('B3', '=DATE(anul,luna,1)');
+
+// Formulas can also be stored in an associative array and applied iteratively across cells
+$monthFormulas = [
+    'B6' => '=IF(WEEKDAY(primazi,1)=1,primazi,primazi-WEEKDAY(primazi,1)+8)',
+    'B10' => '=IFERROR(TEXT(DAY(primazi),"00")&"…"&TEXT(DAY(duminică1),"00"),"")',
+];
+foreach ($monthFormulas as $cell => $formula) {
+    $sheet->setCellValue($cell, $formula);
+}
+```
+- **Defining global Named Ranges:**
+```php
+// Registers named cell ranges that formulas across any sheet can reference (e.g. 'anul', 'luna', 'primazi')
+$spreadsheet->addNamedRange(new NamedRange('anul', $lunaSheet, '$B$1'));
+$spreadsheet->addNamedRange(new NamedRange('luna', $lunaSheet, '$B$2'));
+$spreadsheet->addNamedRange(new NamedRange('primazi', $lunaSheet, '$B$3'));
+```
 - **Merging cells:**
 ```php
 $sheet->mergeCells('C4:I4'); // merges all cells from C4 to I4 into a single cell
@@ -460,7 +481,7 @@ $sheet->getStyle('A7')->getAlignment()
     ->setVertical(Alignment::VERTICAL_CENTER);
 
 ```
-**Adding borders and background colors:**
+- **Adding borders and background colors:**
 ```php
 $sheet->getStyle('A1:B10')->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
 $sheet->getStyle('A1:B1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD9D9D9');
@@ -493,6 +514,9 @@ $sheet->setShowGridlines(true); // or false to hide the default Excel cell grid
 - **Saving the generated file:**
 ```php
 $writer = new Xlsx($spreadsheet);
+// Instruct Excel to calculate all formulas upon opening instead of precalculating during file creation
+$writer->setPreCalculateFormulas(false);
+$writer->setForceFullCalc(true);
 $writer->save($tempFilePath); // saves the physical file to the server disk
 ```
 
@@ -611,7 +635,7 @@ This helper method dynamically constructs the "Luna" (Month) sheet in the monthl
 
 The method starts by writing the year, month and first day of the month at the top of the sheet. Styling and formatting is then applied to this section using the `PhpSpreadsheet` like in the examples above. 
 
-The Sunday-Monday (DL) table is then formatted and styled the same way, positioned in cells from `B6` to `G8`. The size of this table may vary based on how many weeks are in the current month. The method uses an efficient algorithm to extract all Sundays and Mondays of the month. It sets a cursor to the 1st of the month, advances it day-by-day until it hits the first Sunday (`format('N') === 7`), and then jumps forward in 7-day increments (`+7 days`) to collect the rest of the Sundays. The exact same process is repeated to collect all Mondays (`format('N') === 1`). A loop is then started to iterate through each column of the DL table. On each iteration it checks if the current corresponding week of the column has a Sunday or a Monday in the current month and writes the date in the corresponding cell in row 7 or 8. The dates are extracted and populated in the cells of the table from the previously calculated `$sundays` and `$mondays` array and then the cells are formatted/styled.
+The Sunday-Monday (DL) table is then formatted and styled the same way, positioned in cells from `B6` to `G8`. The size of this table may vary based on how many weeks are in the current month. The method uses an efficient algorithm to extract all Sundays and Mondays of the month. It sets a cursor to the 1st of the month, advances it day-by-day until it hits the first Sunday (`format('N') === 7`), and then jumps forward in 7-day increments (`+7 days`) to collect the rest of the Sundays. The exact same process is repeated to collect all Mondays (`format('N') === 1`). A loop is then started to iterate through each column of the DL table. On each iteration it checks if the current corresponding week of the column has a Sunday or a Monday in the current month and writes the date in the corresponding cell in row 6 or 7. The dates are extracted and populated in the cells of the table from the previously calculated `$sundays` and `$mondays` array and then the cells are formatted/styled.
 
 The last section of this sheet represents a summarized table which represents the day intervals for each week in the current month. A header is being added and then the rest of the section is filled in with the list of week intervals. The dates are being filtered so only dates that are part of the current month are kept. For example if the 1st of the month is on a Thursday, then the first week will start on that Thursday and end on that Sunday, and then the next week will start on the following Monday and end on the following Sunday. So, for example the week starting on the 30th of the previous month and ending on the 5th of the current month will only display the 1st, 2nd, 3rd, 4th and 5th of the current month. The rest of this code block involves only formatting/styling using `PhpSpreadsheet`.
 
