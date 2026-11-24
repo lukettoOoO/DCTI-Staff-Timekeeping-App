@@ -68,7 +68,7 @@ export function isMyCourse(staffName: string, fullName: string): boolean {
 					while (cleanStaff.startsWith('.')) { // remove dots from the beginning of the name
 						cleanStaff = cleanStaff.substring(1).trim()
 					}
-					changed = true
+					changed = true // a title was removed, there may be more titles to remove, so we need to check again
 					break // exit the loop to restart the process with the cleaned name (a staff member may have multiple titles)
 				}
 			}
@@ -91,7 +91,7 @@ export function isMyCourse(staffName: string, fullName: string): boolean {
 		const initial = staffParts[0]?.[0] // first character of the first part is the initial
 		const hasLastNameMatch = userParts.some(p => p === lastName) // check if user name contains the last name
 		const hasInitialMatch = !!initial && userParts.some(p => p[0] === initial) // check if user name contains the initial
-		return hasLastNameMatch && hasInitialMatch // return true if both match
+		return hasLastNameMatch && hasInitialMatch // return true if both match (at least one part of the name and initial of first name matches)
 	} else {
 		return normUser.includes(normStaff) || normStaff.includes(normUser) // fallback to checking if either name contains the other
 	}

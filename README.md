@@ -35,7 +35,7 @@ Logging your activities and generating official documents is a simple 3-step pro
 
 ### 1. Import Your Timetable
 1. Navigate to the **Import Timetable** tab (`Timetable file upload` in the sidebar).
-2. Click **See ideal timetable format** if you need to review the expected Excel structure.
+2. Click **See ideal timetable format** if you need to review the expected Excel structure, or **See how to download the timetable** for step-by-step instructions on downloading the official file from UPT SharePoint.
 3. Drag and drop or browse to upload your official `.xlsx` timetable file.
 4. The system parses the file and automatically identifies the courses associated with your **Nextcloud** account's name.
 5. In the interactive table below, review the courses:
@@ -81,6 +81,7 @@ Logging your activities and generating official documents is a simple 3-step pro
 dctistafftimekeepingapp/
 ├── appinfo/          # app metadata and route definitions (info.xml, routes.php)
 ├── docs/             # documentation markdown files and asset examples
+├── img/              # app icons and static images (e.g., timetable download guide)
 ├── js/               # compiled production frontend scripts
 ├── css/              # compiled production frontend styles
 ├── lib/              # backend PHP code

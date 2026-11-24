@@ -21,6 +21,7 @@
   - [src/views/TimetableData.vue](#srcviewstimetabledatavue)
     - [src/components/TimetableData/FileUploadSection.vue](#srccomponentstimetabledatafileuploadsectionvue)
     - [src/components/TimetableData/InfoModal.vue](#srccomponentstimetabledatainfomodalvue)
+    - [src/components/TimetableData/DownloadInfoModal.vue](#srccomponentstimetabledatadownloadinfomodalvue)
     - [src/components/TimetableData/ExtractedCoursesTable.vue](#srccomponentstimetabledataextractedcoursestablevue)
   - [src/views/TimetableView.vue](#srcviewstimetableviewvue)
     - [src/components/TimetableView/CalendarHeader.vue](#srccomponentstimetableviewcalendarheadervue)
@@ -393,6 +394,7 @@ graph TD
         TD --> FUS["FileUploadSection.vue"]
         TD --> ECT["ExtractedCoursesTable.vue"]
         TD --> IM["InfoModal.vue"]
+        TD --> DIM["DownloadInfoModal.vue"]
     end
     
     %% Child components of TimetableView
@@ -420,41 +422,44 @@ graph TD
     
     class App root;
     class TD,TV,DD views;
-    class FUS,ECT,IM,CH,CG,AM,ESM,DDH,DDC,DS,LP,DO,AF components;
+    class FUS,ECT,IM,DIM,CH,CG,AM,ESM,DDH,DDC,DS,LP,DO,AF components;
 ```
 
 ## [src/views/TimetableData.vue](../src/views/TimetableData.vue)
 
 - This is the first main panel of the app, and it is used to upload the Excel timetable file into the app, which extracts all the activities from the timetable and displays them in a table for the user to edit, add and claim activities before sending them to the calendar view and database.
 
-- The **`<script>`** section imports 3 child components that are used in this parent one:
+- The **`<script>`** section imports 4 child components that are used in this parent one:
 ```ts
 import FileUploadSection from '../components/TimetableData/FileUploadSection.vue' // the section responsible for the upload form
 import ExtractedCoursesTable from '../components/TimetableData/ExtractedCoursesTable.vue' // the interactive table where the user can edit/delete/claim extracted activities from the timetable
 import InfoModal from '../components/TimetableData/InfoModal.vue' // the modal that displays general information about the ideal structure of the Excel file 
+import DownloadInfoModal from '../components/TimetableData/DownloadInfoModal.vue' // the modal that displays information about how to download the timetable from UPT Sharepoint
 ```
 - This component uses reactive (`ref()`) variables to handle what's shown on the screen:
 - `coursesList` stores the array of extracted activities from the uploaded Excel timetable (initially empty)
 - `currentUser` holds the username of the currently logged-in Nextcloud user
 - `showInfoModal` - controls the visibility of the `InfoModal` child component
+- `showDownloadInfoModal` - controls the visibility of the `DownloadInfoModal` child component
 - This component also emits (`defineEmits()`) the following events to parent components:
 - `goToView`: emitted when user finishes editing/adding/claiming activities from the table and clicks the "Next" button, sending the list of extracted activities as payload
 - `fileUploaded`: emitted when a new file has been successfully uploaded and extracted, used to trigger the hide sidebar in `App.vue` for more space
 - `showToast(message: string)` is imported from `src/utils/toastUtils.ts` and is used to show toast notifications (for example when courses are automatically assigned to the user).
 - The `navigateToNextStep()` function emits the `'goToView'` event for the parent component `App.vue`, passing the list of extracted activities (`coursesList.value`) and the current logged-in user (`currentUser.value`) as a payload, determining the transfer of the extracted and claimed activities to the calendar view.
 - `handleUploadComplete(data: { courses: Course[], user: string })` is a function which is called by `FileUploadSection.vue` when the user successfully uploads an Excel file. It saves the received data as parameters in `currentUser` and `coursesList`. It automatically filters the activities for the current user using the previously described `isMyCourse()` function and also does a time overlap check for the activities that are filtered for the current user using their `start_time` and `end_time`. The non-overlapping activities are saved in `myCoursesToSave`. It also shows a toast notification using `showToast()` with the number of activities assigned to the current logged in user and emits the `fileUploaded'` event for the parent `App.vue` component to hide the sidebar.
-- Vue uses `v-bind` or short `:` to associate styles from the `<style>` section with the HTML elements defined in the **`<template>`** section. The `<template>` section of this component is structured into three main elements in a `<div>` container and a `<button>`.
-1. `<FileUploadSection />`: It is permanently displayed from the beggining and listens to the `@showInfo` event to open the `InfoModal` child component and `@uploadComplete` to trigger the `handleUploadComplete()` function for data storage and assignment.
+- Vue uses `v-bind` or short `:` to associate styles from the `<style>` section with the HTML elements defined in the **`<template>`** section. The `<template>` section of this component is structured into four main elements in a `<div>` container and a `<button>`.
+1. `<FileUploadSection />`: It is permanently displayed from the beggining and listens to the `@showInfo` event to open the `InfoModal` child component, `@showDownloadInfo` to open the `DownloadInfoModal` child component and `@uploadComplete` to trigger the `handleUploadComplete()` function for data storage and assignment.
 2. `<button>`: The "Next: Timetable View" button appears after activities have been extracted (`v-if="coursesList.length > 0"`). It triggers the `@click="navigateToNextStep"` function which emits the `goToView` event to the parent `App.vue` component to change to displayed main panel. It also uses Nextcloud's CSS classes like `class="button primary"`.
 3. `ExtractedCoursesTable />`: This is the table where the extracted activities from the timetable is shown, being also visible only after activities have been extracted. `v-model` provides us with a two-way binding, meaning that the form input elements update the Vue data instance, and a change in the Vue instance data updates the inputs (https://www.w3schools.com/vue/vue_v-model.php). In this case, `v-model:coursesList="coursesList"` is used to allow the table to modify the `coursesList` directly and have that modification reflected in the `coursesList` ref in `TimetableData.vue` (for ex. when a user claims a course or deletes one from the table). The`v-model` automatically sends `coursesList` as a prop to the `ExtractedCoursesTable` component and listens to an `update` type of event from the child component to update the local variable. The `currentUser` is also being passed down through a prop to the child component.
 4. `<InfoModal />`: Appears when `showInfoModal` becomes true due to the `showInfo` event emitted from `FileUploadSection`. On `@close`, `showInfoModal` is set to `false` to hide the modal.
+5. `<DownloadInfoModal />`: Appears when `showDownloadInfoModal` becomes true due to the `showDownloadInfo` event emitted from `FileUploadSection`. On `@close`, `showDownloadInfoModal` is set to `false` to hide the modal.
 - The **`<style>`** section of this file contains basic CSS styling for `<FileUploadSection />`'s `<div>`.
 
 ### [src/components/TimetableData/FileUploadSection.vue](../src/components/TimetableData/FileUploadSection.vue)
 
 - This is a sub-component of `TimetableData.vue`, and as its name suggests, it is responsible for handling the upload of the Excel timetable file, sending it to the backend, processing the response and normalizing the data before passing it down to the rest of the app.
 
-- The **`<script>`** section emits the following events: `'uploadComplete'` (which sends the extracted and normalized data to the parent component), `'showInfo'` (which opens the `InfoModal` child component) and `'submitForm'` (which submits the form to the backend).
+- The **`<script>`** section emits the following events: `'uploadComplete'` (which sends the extracted and normalized data to the parent component), `'showInfo'` (which opens the `InfoModal` child component), `'showDownloadInfo'` (which opens the `DownloadInfoModal` child component) and `'submitForm'` (which submits the form to the backend).
 - This component uses the following reactive (`ref()`) variabiles:
     - `fileInput`: `ref<HTMLInputElement | null>(null)`, which is a reference to the HTML input element that handles file uploads
     - `uploadStatus`: `ref('')`, which is a reference to the upload status which renders the text shown in the UI like "Uploading...", "File uploaded successfully!" or error messages
@@ -468,7 +473,7 @@ const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upl
 })
 ```
 - The backend parses the Excel file and returns the extracted activities in a JSON response to the frontend. The function parses and normalizes the activities received from the backend in a standard format (time must be in `HH:MM` format, activity types must be in the format like `'Curs'`, `'Seminar'`, `'Laborator'`, `'Proiect'`, etc.) and updates `uploadStatus` with `"File uploaded successfully!"` and emits the `uploadComplete` event sending the extracted activities to the parent component. Errors are also handled in the `catch` block: if the upload fails, the backend will send a message; if this message is not received correctly the frontend automatically shows an error message. The `uploadStatus` variable is also used to display errors.
-- The **`<template>`** section contains a title (`<h2>`) and a button to the open the info modal for the ideal timetable format, a description (`<p>`), the main `<form>` with the `"post"` method and the calling of the function `submitForm` through `@submit.prevent="submitForm"` (which also prevents the default browser behavior of reloading the page when a form is submitted). The element `<input id="file" name="file" type="file" accept=".xlsx" ref="fileInput" />` accepts only `.xlsx` files and is bound to the `fileInput` variable. The upload `<button>` is also present and a `<div>` conditioned by `v-if="uploadStatus"` displaying the status of the upload described above: `<p>{{ uploadStatus }}</p>`
+- The **`<template>`** section contains a title (`<h2>`) and two buttons side by side to open the info modal for the ideal timetable format and the download info modal explaining how to download the timetable from UPT SharePoint, a description (`<p>`), the main `<form>` with the `"post"` method and the calling of the function `submitForm` through `@submit.prevent="submitForm"` (which also prevents the default browser behavior of reloading the page when a form is submitted). The element `<input id="file" name="file" type="file" accept=".xlsx" ref="fileInput" />` accepts only `.xlsx` files and is bound to the `fileInput` variable. The upload `<button>` is also present and a `<div>` conditioned by `v-if="uploadStatus"` displaying the status of the upload described above: `<p>{{ uploadStatus }}</p>`
 - The **`<style>`** section of this file contains basic CSS styling and the CSS classes are accessed in the template using `:class="$style.className"`.
     - `.form`: Aligns elements vertically (`flex-direction: column`) with a constant spacing between them (`gap: 16px`) and a maximum width of `400px`.
     - `.inputGroup input`: Configures the appearance of the file selection input, using Nextcloud's global CSS variables for colors and borders (`var(--color-border)`, `var(--color-main-background)`, etc.), which ensures compatibility with Nextcloud's Dark Mode or custom themes chosen by the user.
@@ -479,6 +484,12 @@ const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upl
 - The **`<script>`** defines a single event: `'close'` that is emitted when the user clicks the close button, and the parent component (`TimetableData.vue`) handles this event by setting the `showInfoModal` variable to `false` which hides the modal. 
 - The **`<template>`** section contains the overlay and the content of the modal. `@click.self="$emit('close')"` is used for better UX. This event is triggered only when the overlay is clicked, not when the modal content is clicked. The `<div :class="$style.modalContent">` contains the info content of the model using HTML headers, paragraphs and lists styled directly in their tags using `style=`. The close `<button>` emits the close event which is handled by the parent component (`@click="$emit('close')"`).
 - The **`<style>`** section contains basic CSS styling for the modal overlay and content, using Nextcloud's global CSS variables for colors and borders to ensure theme compatibility and integration.
+
+### [src/components/TimetableData/DownloadInfoModal.vue](../src/components/TimetableData/DownloadInfoModal.vue)
+- This represents a modal that is displayed when the user clicks the "See how to download the timetable" button in the `FileUploadSection`. It is a child component of `TimetableData.vue` and is opened from `FileUploadSection.vue`. It displays step-by-step instructions and a visual guide on how to download the official timetable Excel file from UPT SharePoint.
+- The **`<script>`** imports `imagePath` from `@nextcloud/router` to resolve the path to the static guide image (`downloadInfoImagePath = imagePath('dctistafftimekeepingapp', 'timetable_download_info.jpeg')`) located in the app's `img/` directory, and defines a single event: `'close'` that is emitted when the user closes the modal, which the parent component (`TimetableData.vue`) handles by setting the `showDownloadInfoModal` variable to `false`.
+- The **`<template>`** section contains the overlay and the content of the modal, using `@click.self="$emit('close')"` so clicking outside the modal closes it. The `<div :class="$style.modalContent">` contains the heading, an ordered list of steps (including a link to the UPT AC timetables page), the visual guide `<img>` bound to `downloadInfoImagePath`, and the close `<button>` that emits the close event (`@click="$emit('close')"`).
+- The **`<style>`** section contains the same CSS Module styling as `InfoModal.vue` for the modal overlay and content, using Nextcloud's global CSS variables for colors and borders to ensure theme compatibility and integration.
 
 ### [src/components/TimetableData/ExtractedCoursesTable.vue](../src/components/TimetableData/ExtractedCoursesTable.vue)
 - This file represents the table where the extracted activities are displayed before being transferred to the calendar view and database. The user can add/delete/claim/edit activities through the UI of the table. They can also search and filter activities which only belong to them.
@@ -562,6 +573,7 @@ graph TD
     FUS["FileUploadSection.vue"]:::sub
     ECT["ExtractedCoursesTable.vue"]:::sub
     IM["InfoModal.vue"]:::sub
+    DIM["DownloadInfoModal.vue"]:::sub
 
     %% app.vue to timetabledata
     App -- "mount / show panel" --> TD
@@ -571,6 +583,7 @@ graph TD
     %% timetabledata to fileuploadsection
     TD --> FUS
     FUS -- "event: showInfo (opens modal)" --> TD
+    FUS -- "event: showDownloadInfo (opens download info modal)" --> TD
     FUS -- "event: uploadComplete { courses, user } (populates data)" --> TD
 
     %% timetabledata to extractedcoursestable
@@ -581,6 +594,10 @@ graph TD
     %% timetabledata to infomodal
     TD --> IM
     IM -- "event: close (hides modal)" --> TD
+
+    %% timetabledata to downloadinfomodal
+    TD --> DIM
+    DIM -- "event: close (hides modal)" --> TD
 ```
 
 ## [src/views/TimetableView.vue](../src/views/TimetableView.vue)
@@ -694,18 +711,19 @@ import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // h
         - The function builds the `targetWeeks` set based on these 6 consecutive months, extracting all the weeks for each month using utility functions from `dateUtils.ts`: `getWeeksForMonth()`, `isValidTargetDay()`, `getWeekKey()`. 
         - It then builds up a set of the ids of the activities we want to exclude from the overlap check because we don't care about the sibling activities or the current activity that is being edited. The activity that is being edited is identified using the `editingCourse` variable and its siblings will be identified using its `parent_activity_id` because all recurring activities of the same series share the same parent activity id, same id (same as edited activity) or the same fields (same as edited activity).
         - The helper `isSibling` helps to identify siblings of the currently edited activity based on the conditions described above.
-        - Then, the function goes through the the `localCourses` list and checks if there is an overlap in any of the target weeks by omitting sibling activities, activities from different days, activities from different weeks; for activities for the current edited activity day and week it finally checks if the start time and end time overlaps with any other activities in that day and week.
+        - Then, the function goes through the `localCourses` list and checks if there is an overlap in any of the target weeks by omitting sibling activities, activities from different days, activities from different weeks; for activities for the current edited activity day and week it finally checks if the start time and end time overlaps with any other activities in that day and week.
     - `fetchCoursesFromDB()` fetches all the activities from the database using a `GET` request through `axios`, through route `/apps/dctistafftimekeepingapp/activities`. It assigns them to `localCourses` and handles errors.
     - `getCourseAtSlot(day: string, time: string)` gets the course at the given day and time slot using the discussed above `currentWeekCoursesMap`.
     - `openAddModal(day: string, time: string)` is called when the user clicks an empty cell in the calendar. It automatically calcultates the end time and start time of the slot, resets the scope of modification to "Current week only" and opens the `NewModal` for adding a new activity. It also resets the `newActivity` ref with the calculated start time and end time. If the slot already contains an activity it redirects to `openEditModal()` (this function is not triggered when the user clicks on the "Add Activity" button, in that case, `openGenericAddModal()` will be triggered).
     - `openEditModal(course: Course)` prepares the state for editing an already existing activity by setting `editingCourse` to the selected activity, setting the `selectedEditScope` to `'current'` as default and creating a copy of the activity to edit stored in the `newActivity` ref. The calendar view uses `NewModal` for both adding and editing activities by using the `showAddModal` variable. This variable transmits to `NewModal` the fact that it is in "edit" mode, this is why `NewModal` is a generic modal for both adding and editing activities.
     - `checkOverlap(...)` works similarly to the other functions for checking overlaps. It checks if in a certain `day` in a specific time range, there exists a saved activity, excluding the activity given as parameter. It starts by getting the week key of the week to check the overlap in, and it iterates over the list of `localCourses` to check for overlaps using the standard condition: `startHour < cEnd && endHour > cStart` only in the specified day and week as parameter.
+    - `generateUniqueParentId(extraUsedIds?: Set<number>): number` generates a positive integer `parent_activity_id` (`1..1,000,000,000`) for grouping recurring activities while guaranteeing no collisions. It collects all existing `parent_activity_id` values from `localCourses` into a `Set` and re-generates in a `do ... while` loop if a collision is detected against either `localCourses` or `extraUsedIds` (an optional `Set` tracking IDs allocated within the same bulk Excel import loop).
     - `persistActivity()` is called when the user confirms the edits or adding an activity from a modal.
         - It runs basic checks to ensure the activity is valid (activity name, type, start time and end time are not empty).
         - It uses `checkOverlap()` described above to check for overlaps with other activities (excluding itself) if the `selectedEditScope` is `'current'`, because we only have to checks for the current week in this case. If the activity overlaps it shows an alert message and prevents the persistence of the activity.
         - It uses `hasOverlapAcrossWeeksWhenApplyingToAll()` described above to check for overlaps across all weeks in the 6 consecutive months if `selectedEditScope` is `'all'`. In this last case, if the activity overlaps with any other activity it shows a confirm message that this activity will overwrite the other activities. I chose this logic because if an activity spans over all weeks, then it must be an important recurring one and I recommend when working with the calendar, to start with those repeating activities and then move on with the smaller ones that only occur in specific weeks.
         - `isSavingActivity` is used here to show the loading state, because updating the database and the calendar state might take 1-2 seconds. I also ran into issues where the user could click the save button multiple times and the activity would be saved multiple times, so the loading state locks the buttons.
-        - If the activity is a new one and the scope is applied to "All weeks", then it will be saved in bulk and all those recurring activities will have the same `parentActivityId` which is generated randomly. This allows us to identify all recurring activities belonging to the same series and thus perform operations on them. For example, if the user wants to delete or edit an activity, all recurring activities with the same `parentActivityId` will be affected. The same applies to editing the scope of an activity, if the user wants to change an activity that has the scope "All weeks", all activities with the same `parentActivityId` will be affected. The function iterates through the 6 consecutive months starting from the currently selected month in the calendar (via `getConsecutiveMonths(currentYear.value, currentMonth.value, 6)`) and builds the list of target weeks based on the current date and input field data from the modal, then it uses a `POST` request at route `/apps/dctistafftimekeepingapp/activities/save-bulk` to save the list of activities and fetches the activities from the database again to refresh the activities in the calendar.
+        - If the activity is a new one and the scope is applied to "All weeks", then it will be saved in bulk and all those recurring activities will have the same `parentActivityId` generated via `generateUniqueParentId()` (ensuring no collision with existing series in `localCourses`). This allows us to identify all recurring activities belonging to the same series and thus perform operations on them. For example, if the user wants to delete or edit an activity, all recurring activities with the same `parentActivityId` will be affected. The same applies to editing the scope of an activity, if the user wants to change an activity that has the scope "All weeks", all activities with the same `parentActivityId` will be affected. The function iterates through the 6 consecutive months starting from the currently selected month in the calendar (via `getConsecutiveMonths(currentYear.value, currentMonth.value, 6)`) and builds the list of target weeks based on the current date and input field data from the modal, then it uses a `POST` request at route `/apps/dctistafftimekeepingapp/activities/save-bulk` to save the list of activities and fetches the activities from the database again to refresh the activities in the calendar.
         - If the scope is set to "Current week only" then the activity is saved by `POST` request at route `/apps/dctistafftimekeepingapp/activities/save` and activities are fetched again from the database using `fetchCoursesFromDB()`.
         - This function is also called when an activity is edited using drag and drop or resizing.
     -  `deleteCourse(course: Course, event: Event)` is called when the user clicks on the delete button on the activity card. Because the delete button is on the activity card where when we click, the edit modal renders on the screen due to the `@click` event, I used `event.stopPropagation()` to prevent this from happening when the user clicks the delete button. The value of the `courseToDelete` is set to the activity in the card and the edit scope modal is shown on the screen for the user to select whether they want to apply the change to the current week or all weeks.
@@ -714,7 +732,7 @@ import EditScopeModal from '../components/TimetableView/EditScopeModal.vue' // h
         - Then, it fetches the activities from `props` from the parent component `App.vue` (those are the activities that came from the previous step, imported from the Excel file). It filters them only for the current logged in user using `isMyCourse()`. Activities are also mapped by week using `coursesByWeek` and their week keys.
         - The `validWeeksByDay` is calculated to include all the active and valid weeks which contain working days across the 6 consecutive months starting from the current selected calendar month. The result is a `Map` where the key is a weekday (ex. `Monday`) and the value is a list of all the week days (`week_key`) where that day is a working week by using the helper function described above `isValidTargetDay()`.
         - Then, the function runs a a double loop: `for(const ec of myExcelCourses)` iterating through the extracted activities from the Excel file and `for (const weekKey of targetWeeks)` where `targetWeeks` represents the previously calculated working dates. It then verifies if the activity is a duplicate by checking if another activity has exactly the same properties and it also checks for overlaps with other activities in that same week, skipping the activity if it's overlapping and incrementing `skippedCount`. 
-        - If the acticity passes through all of those checks then the function removes any `id` associated with the activity (it's going to create a new one when storing it in the database) and associates with it a `parent_activity_id`. The activity is being pushed to the `localCourses` list with a temporary id. The activity is also added to the list of the current week's activities to ensure that further activities won't overlap and won't duplicate. It also updates `coursesByWeek` map to include the new activity in the current week's list of activities, for a better performance.
+        - If the acticity passes through all of those checks then the function removes any `id` associated with the activity (it's going to create a new one when storing it in the database) and associates with it a unique `parent_activity_id` via `generateUniqueParentId(batchParentIds)`. The activity is being pushed to the `localCourses` list with a temporary id. The activity is also added to the list of the current week's activities to ensure that further activities won't overlap and won't duplicate. It also updates `coursesByWeek` map to include the new activity in the current week's list of activities, for a better performance.
         - In the final part of the function, the activities are saved once again using the bulk-save `POST` request at route `/apps/dctistafftimekeepingapp/activities/save-bulk`. The temporary ids are being replaced with actual ones when `fetchCoursesFromDB()` is called after the request.
         - Using `skippedCount` a toast is shown to let the user know that some activities were skipped due to overlapping/duplicates.
         - The `coursesImported` event is emitted for the parent component to no longer cache the extracted activities.

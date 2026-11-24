@@ -42,7 +42,7 @@ const {
 	currentMonth, // current selected month in the calendar (0-11)
 	currentYear, // current selected year in the calendar
 	weekOptions, // array of computed week options for the current month
-	safeSelectedWeekIndex, // safe selected week index in the calendar
+	safeSelectedWeekIndex, // safe selected week index in the calendar (0-based index, clamped to the available week options)
 	selectedWeek, // computed selected week from the week options and selected week index
 	calendarDays, // array of calendar days for the current week
 	validDaysForCurrentWeek, // array of valid days for the current week
@@ -94,6 +94,8 @@ const {
 })
 
 // calendar activities week mapping helper for the activities in the current selected week in the calendar (to avoid iterating through the whole localCourses array each time)
+// a map of the activities in the current week, with the key being a combination of the day and start time of the activity, and the value being the activity itself
+// for o(1) time
 const currentWeekCoursesMap = computed(() => {
 	const currentWeekKey = getWeekKey(currentYear.value, currentMonth.value, safeSelectedWeekIndex.value) // gets the week key for the current week
 	const map = new Map<string, Course>() // creates a new map to store the current week's activities
@@ -184,7 +186,7 @@ function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
 			continue
 		}
 
-		// omit activities from different weeks
+		// omit activities from different weeks (weeks that are not in the consecutive 6 months span)
 		if (!course.week_key || !targetWeeks.has(course.week_key)) {
 			continue
 		}
@@ -307,6 +309,28 @@ function checkOverlap(day: string, startHour: number, endHour: number, excludeCo
 }
 
 /**
+ * Generates a unique parent_activity_id that does not collide with any existing activity in localCourses or the current batch.
+ * @param extraUsedIds - Optional set of IDs already allocated in a bulk batch
+ * @return A unique positive integer ID
+ */
+function generateUniqueParentId(extraUsedIds?: Set<number>): number {
+	const usedIds = new Set<number>()
+	for (const course of localCourses.value) {
+		if (course.parent_activity_id !== undefined && course.parent_activity_id !== null) {
+			usedIds.add(course.parent_activity_id)
+		}
+	}
+
+	let id: number
+	do {
+		id = Math.floor(Math.random() * 1000000000) + 1
+	} while (usedIds.has(id) || extraUsedIds?.has(id))
+
+	extraUsedIds?.add(id)
+	return id
+}
+
+/**
  * Persists the new or edited activity to the database by sending a POST request to the backend.
  * @return True if the activity was persisted successfully, false otherwise
  */
@@ -352,7 +376,7 @@ async function persistActivity() {
 			const coursesToBulkSave: Course[] = []
 			const targetMonths = getConsecutiveMonths(currentYear.value, currentMonth.value, 6)
 			// all recurring activities have the same parent activity id
-			const parentActivityId = Math.floor(Math.random() * 1000000000)
+			const parentActivityId = generateUniqueParentId()
 
 			// build the list based on the recurring activity in the span of 6 consecutive months
 			for (const { year, month } of targetMonths) {
@@ -534,10 +558,11 @@ async function initializeCourses() {
 			validWeeksByDay.set(day, weeksForDay) // this sets the current day as a key in the validWeeksByDay map with the value of weeksForDay
 		}
 
+		const batchParentIds = new Set<number>()
 		for (const ec of myExcelCourses) {
 			const startHour = parseInt(ec.start_time.split(':')[0] ?? '0', 10) // this parses the start time of the course and converts it to an integer
 			const endHour = parseInt(ec.end_time.split(':')[0] ?? '0', 10) // this parses the end time of the course and converts it to an integer
-			const parentActivityId = Math.floor(Math.random() * 1000000000) // this generates a random group ID for the course
+			const parentActivityId = generateUniqueParentId(batchParentIds) // generates a unique group ID for the course
 
 			const targetWeeks = validWeeksByDay.get(ec.day) || [] // this gets the week keys for the current day
 
