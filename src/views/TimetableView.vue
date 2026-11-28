@@ -395,7 +395,7 @@ async function persistActivity() {
 				}
 			}
 
-			// save in bulk (or update)
+			// save the new recurring activities in bulk
 			await axios.post(generateUrl('/apps/dctistafftimekeepingapp/activities/save-bulk'), { courses: coursesToBulkSave })
 			await fetchCoursesFromDB() // resync fresh IDs
 
@@ -405,6 +405,7 @@ async function persistActivity() {
 			return
 		}
 
+		// save a single activity, or update an existing activity/recurring series
 		const payload = {
 			...newActivity.value,
 			week_key: currentWeekKey,

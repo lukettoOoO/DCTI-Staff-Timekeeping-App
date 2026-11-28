@@ -60,7 +60,7 @@ Logging your activities and generating official documents is a simple 3-step pro
    * **Name on Document** and **Nr. Crt.**
    * **Academic Rank** (select a predefined degree or write a custom one under *Other*).
    * **Month** and **Year** (defaults to the currently selected calendar date).
-3. **Leave Periods**: Add dates for your vacation or sick leaves. These days are automatically marked as non-working days on the generated timesheet.
+3. **Leave Periods**: Add dates for your vacation or sick leaves. These intervals populate the `Concedii Cd` summary table (with automatic working-day calculation) on the `Zile_libere+CO` sheet of the generated Monthly Timesheet workbook, without altering the daily cells on `Anexa_Pontaj` or `Pontaj`.
 4. **Observations**: Add text comments (e.g., delegations or special projects) to be appended at the bottom of the annex.
 5. Click **Download Excel** on the respective cards:
    * **Timesheet Annex**: Generates weekly sheets detailing day-by-day activities.
@@ -71,7 +71,7 @@ Logging your activities and generating official documents is a simple 3-step pro
 ## Tech Stack:
 
 * **Frontend**: Vue 3 (Composition API / `<script setup>`), TypeScript, Vite, CSS Modules, and `@nextcloud/vue` for a native look.
-* **Backend**: Nextcloud AppFramework (PHP), Database Migrations (Nextcloud uses Postgres internally), QueryBuilder, and `PhpSpreadsheet` for Excel parsing and generation.
+* **Backend**: Nextcloud AppFramework (PHP 8.1–8.4), Database Migrations (supports MariaDB/MySQL and PostgreSQL via Nextcloud QueryBuilder), `ILockingProvider` per-user concurrency locking, and `PhpSpreadsheet` for Excel parsing and generation.
 
 ---
 
@@ -79,17 +79,19 @@ Logging your activities and generating official documents is a simple 3-step pro
 
 ```bash
 dctistafftimekeepingapp/
-├── appinfo/          # app metadata and route definitions (info.xml, routes.php)
+├── appinfo/          # app metadata and route definitions (info.xml)
 ├── docs/             # documentation markdown files and asset examples
 ├── img/              # app icons and static images (e.g., timetable download guide)
 ├── js/               # compiled production frontend scripts
 ├── css/              # compiled production frontend styles
 ├── lib/              # backend PHP code
-│   ├── AppInfo/      # bootstrapping and registration (Application.php)
-│   ├── Controller/   # controllers handling requests (ActivityController.php, DocumentController.php)
+│   ├── AppInfo/      # bootstrapping and service registration (Application.php)
+│   ├── Controller/   # controllers handling requests (PageController.php, ActivityController.php, DocumentController.php)
+│   ├── Data/         # Excel parsing & generation services (TimetableDataService.php, DocumentDataService.php)
 │   ├── Db/           # database layer (ActivityMapper.php, Activity.php Entity)
 │   ├── Migration/    # versioned database schema upgrades
-│   └── Service/      # core business logic (ActivityService.php, excel parsers)
+│   ├── Service/      # core business logic & validation (ActivityService.php)
+│   └── Util/         # identity & timezone helpers (UserIdentityHelper.php)
 ├── src/              # frontend Vue 3 application source code
 └── templates/        # entry HTML/PHP template (index.php)
 ```

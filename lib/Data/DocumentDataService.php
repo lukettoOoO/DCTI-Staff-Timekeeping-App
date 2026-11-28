@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace OCA\DCTIStaffTimekeepingApp\Data;
 
+use OCA\DCTIStaffTimekeepingApp\Util\UserIdentityHelper;
 use OCP\ITempManager;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\NamedFormula;
+use PhpOffice\PhpSpreadsheet\NamedRange;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\NamedRange;
-use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * This class is used to generate Excel files (annex and monthly timesheet).
@@ -24,11 +26,147 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
  * It is used by the `DocumentController` class to generate the annex and monthly timesheet documents.
  */
 class DocumentDataService {
-    private ITempManager $tempManager;
-    
-    public function __construct(ITempManager $tempManager) {
-        $this->tempManager = $tempManager;
-    }
+	private ITempManager $tempManager;
+
+	public function __construct(ITempManager $tempManager) {
+		$this->tempManager = $tempManager;
+	}
+
+	/**
+	 * Safely writes user-controlled strings into a worksheet cell, neutralizing Excel formula injection
+	 * and preventing PhpSpreadsheet's formula evaluator from crashing on leading '=' characters.
+	 *
+	 * @param Worksheet $sheet Target worksheet
+	 * @param string $coord Cell coordinate (e.g. 'A9', 'D26')
+	 * @param string $value Untrusted string value from request/database
+	 */
+	private function setSafeUserCell(Worksheet $sheet, string $coord, string $value): void {
+		// strip null bytes and normalize line endings to LF for consistent Excel cell wrapping
+		$clean = str_replace("\0", '', $value);
+		$clean = str_replace(["\r\n", "\r"], "\n", $clean);
+		// force explicit string storage so values starting with '=' are never treated as formulas
+		$sheet->setCellValueExplicit($coord, $clean, DataType::TYPE_STRING);
+		// mark OOXML quotePrefix when the string starts with formula triggers (=, +, -, @)
+        // so spreadsheet clients treat it as literal text rather than a formula without altering the cell value
+		if ($clean !== '' && preg_match('/^[\s]*[=+\-@]/u', $clean) === 1) {
+			$sheet->getStyle($coord)->setQuotePrefix(true);
+		}
+	}
+
+	/**
+	 * Returns all active Romanian public holidays for a given year, optionally including Catholic Easter/Pentecost.
+	 * Returns all active Romanian public holidays for a given year, sorted chronologically.
+	 * Fixed holidays and Orthodox Easter/Pentecost are always included; Catholic Easter/Pentecost
+	 * are added only when `$includeCatholicEaster` is enabled.
+	 *
+	 * @param int $year Target calendar year
+	 * @param bool $includeCatholicEaster Whether to include Catholic Easter/Pentecost holidays
+	 * @return array<string, array{
+	 *   date: \DateTimeImmutable,
+	 *   md: string,
+	 *   name: string,
+	 *   bgColor: string,
+	 *   textColor: string,
+	 *   isFixed: bool,
+	 *   month: int,
+	 *   day: int,
+	 *   timestamp: int
+	 * }>
+	 * }> Keyed by `Y-m-d`
+	 */
+	private function getPublicHolidaysForYear(int $year, bool $includeCatholicEaster = false): array {
+		$tz = new \DateTimeZone('Europe/Bucharest');
+		$monthsRo = [
+			1 => 'ianuarie', 2 => 'februarie', 3 => 'martie', 4 => 'aprilie',
+			5 => 'mai', 6 => 'iunie', 7 => 'iulie', 8 => 'august',
+			9 => 'septembrie', 10 => 'octombrie', 11 => 'noiembrie', 12 => 'decembrie',
+		];
+
+		$holidays = [];
+		$addHoliday = static function(string $dateStr, string $name, string $bgColor, string $textColor = '0000FF', bool $isFixed = false) use (&$holidays, $monthsRo, $tz): void {
+			try {
+				$dt = new \DateTimeImmutable($dateStr . ' 00:00:00', $tz);
+				$day = (int)$dt->format('j');
+				$month = (int)$dt->format('n');
+				$formattedName = "{$day} {$monthsRo[$month]}: {$name}";
+				$key = $dt->format('Y-m-d');
+				if (isset($holidays[$key])) {
+					// combine overlapping holiday names (e.g., when Orthodox and Catholic Easter coincide)
+					$holidays[$key]['name'] .= ' / ' . $name;
+					$holidays[$key]['bgColor'] = $bgColor;
+					$holidays[$key]['textColor'] = $textColor;
+				} else {
+					$holidays[$key] = [
+						'date' => $dt,
+						'md' => $dt->format('m-d'),
+						'name' => $formattedName,
+						'bgColor' => $bgColor,
+						'textColor' => $textColor,
+						'isFixed' => $isFixed,
+						'month' => $month,
+						'day' => $day,
+						'timestamp' => $dt->getTimestamp(),
+					];
+				}
+			} catch (\Throwable $e) {
+			}
+		};
+
+		// fixed romanian public holidays
+		// fixed romanian legal holidays (marked isFixed=true so Luna can reference =DATE(anul, m, d))
+		$addHoliday("$year-01-01", 'Anul Nou', 'C9DAF8', '0000FF', true);
+		$addHoliday("$year-01-02", 'A doua zi după Anul Nou', 'D9EAD3', '0000FF', true);
+		$addHoliday("$year-01-06", 'Botezul Domnului - Boboteaza', 'FCE5CD', '0000FF', true);
+		$addHoliday("$year-01-07", 'Soborul Sfântului Proroc Ioan Botezătorul', 'D9D2E9', '0000FF', true);
+		$addHoliday("$year-01-24", 'Ziua Unirii Principatelor României', 'CFE2F3', '0000FF', true);
+		$addHoliday("$year-05-01", 'Ziua Muncii', 'FFFF00', '0000FF', true);
+		$addHoliday("$year-06-01", 'Ziua Copilului', 'F3F3F3', '0000FF', true);
+		$addHoliday("$year-08-15", 'Adormirea Maicii Domnului', 'E06666', '0000FF', true);
+		$addHoliday("$year-11-30", 'Sfântul Andrei', 'B4A7D6', '0000FF', true);
+		$addHoliday("$year-12-01", 'Ziua Marii Uniri', '93C47D', '0000FF', true);
+		$addHoliday("$year-12-25", 'Crăciunul', '93C47D', '0000FF', true);
+		$addHoliday("$year-12-26", 'A doua zi de Crăciun', '93C47D', '0000FF', true);
+
+		// optional Catholic Easter / Pentecost holidays
+		// optional Catholic Easter / Pentecost holidays (included only when explicitly requested)
+		if ($includeCatholicEaster) {
+			try {
+				$ce = $this->getCatholicEasterDate($year);
+				$gf = (clone $ce)->modify('-2 days');
+				$e2 = (clone $ce)->modify('+1 day');
+				$r1 = (clone $ce)->modify('+49 days');
+				$r2 = (clone $ce)->modify('+50 days');
+
+				$addHoliday($gf->format('Y-m-d'), 'Vinerea Mare (Catolic)', '785E2F', '00FF00');
+				$addHoliday($ce->format('Y-m-d'), 'Paște (Catolic)', '785E2F', '00FF00');
+				$addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște (Catolic)', '785E2F', '00FF00');
+				$addHoliday($r1->format('Y-m-d'), 'Rusalii HU', '785E2F', '00FF00');
+				$addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii HU', '785E2F', '00FF00');
+			} catch (\Throwable $e) {
+			}
+		}
+
+		// Orthodox Easter / Pentecost holidays (always active)
+		// Orthodox Easter / Pentecost holidays (added last so Orthodox styling takes precedence on overlap)
+		try {
+			$oe = $this->getOrthodoxEasterDate($year);
+			$gf = (clone $oe)->modify('-2 days');
+			$e2 = (clone $oe)->modify('+1 day');
+			$r1 = (clone $oe)->modify('+49 days');
+			$r2 = (clone $oe)->modify('+50 days');
+
+			$addHoliday($gf->format('Y-m-d'), 'Vinerea Mare', 'F6B26B');
+			$addHoliday($oe->format('Y-m-d'), 'Paște ortodox', 'F6B26B');
+			$addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște ortodox', 'F6B26B');
+			$addHoliday($r1->format('Y-m-d'), 'Rusalii RO', 'F6B26B');
+			$addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii RO', 'F6B26B');
+		} catch (\Throwable $e) {
+		}
+
+		uasort($holidays, static fn(array $a, array $b): int => $a['timestamp'] <=> $b['timestamp']);
+
+		return $holidays;
+	}
 
     /**
      * Calculates the weeks for a given month and year by the following rule:
@@ -41,8 +179,9 @@ class DocumentDataService {
      */
     private function getWeeksForMonth(int $year, int $month): array {
         $weeks = [];
+        $tz = new \DateTimeZone('Europe/Bucharest');
         // find first day of the month
-        $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
+        $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month), $tz);
         // find last day of the month
         $lastDayOfMonth = (clone $firstDayOfMonth)->modify('last day of this month');
 
@@ -95,7 +234,7 @@ class DocumentDataService {
         $day = ($f <= 9) ? (22 + $f) : ($f - 9);
         
         // this result is in the julian calendar
-        $julianDate = new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day));
+        $julianDate = new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day), new \DateTimeZone('Europe/Bucharest'));
         // convert julian date to gregorian date by adding the 13 days offset (valid from 1900 to 2099)
         $julianDate->modify('+13 days');
         
@@ -128,7 +267,7 @@ class DocumentDataService {
         $month = (int)(($h + $L - 7 * $m + 114) / 31);
         $day = (($h + $L - 7 * $m + 114) % 31) + 1;
         
-        return new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day));
+        return new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day), new \DateTimeZone('Europe/Bucharest'));
     }
 
     /**
@@ -136,11 +275,16 @@ class DocumentDataService {
      */
     private function getWorkingDays(string $start, string $end, array $holidayDates): int {
         try {
-            $startDate = new \DateTime($start);
-            $endDate = new \DateTime($end);
+            $tz = new \DateTimeZone('Europe/Bucharest');
+            $startDate = new \DateTime($start, $tz);
+            $endDate = new \DateTime($end, $tz);
             $startDate->setTime(0, 0, 0);
             $endDate->setTime(0, 0, 0);
         } catch (\Exception $e) {
+            return 0;
+        }
+
+        if ($startDate > $endDate) {
             return 0;
         }
 
@@ -149,7 +293,7 @@ class DocumentDataService {
             $dayOfWeek = (int)$startDate->format('N');
             $dateStr = $startDate->format('Y-m-d');
 
-            if ($dayOfWeek < 6 && !in_array($dateStr, $holidayDates)) {
+            if ($dayOfWeek < 6 && !in_array($dateStr, $holidayDates, true)) {
                 $workingDays++;
             }
             $startDate->modify('+1 day');
@@ -162,95 +306,62 @@ class DocumentDataService {
      * @param Worksheet $sheet - The sheet to build
      * @param int $year - The year for which to calculate the holidays
      * @param string $orthodoxEaster - The date of Orthodox Easter Sunday in the format 'Y-m-d'
-     * @param string $catholicEaster - The date of Catholic Easter Sunday in the format 'Y-m-d'
-     * @param array $leaves - An array of leave dates in the format 'Y-m-d'
+     * @param string $catholicEaster - Flag/date enabling optional Catholic Easter/Pentecost holidays
+     * @param array $leaves - An array of leave periods with 'start' and 'end' in 'Y-m-d' format
      */
     private function buildHolidaysSheet(Worksheet $sheet, int $year, string $orthodoxEaster, string $catholicEaster, array $leaves) {
-        $monthsRo = [
-            1 => 'ianuarie', 2 => 'februarie', 3 => 'martie', 4 => 'aprilie',
-            5 => 'mai', 6 => 'iunie', 7 => 'iulie', 8 => 'august',
-            9 => 'septembrie', 10 => 'octombrie', 11 => 'noiembrie', 12 => 'decembrie'
-        ];
         $daysRo = [
             1 => 'luni', 2 => 'marți', 3 => 'miercuri', 4 => 'joi',
             5 => 'vineri', 6 => 'sâmbătă', 7 => 'duminică'
         ];
+        $tz = new \DateTimeZone('Europe/Bucharest');
+        $includeCatholic = UserIdentityHelper::isTruthyParam($catholicEaster);
 
-        $holidays = [];
+        $holidays = $this->getPublicHolidaysForYear($year, $includeCatholic);
+        $holidayDatesByYear = [$year => array_keys($holidays)];
 
-        // helper to add holiday
-        $addHoliday = function($dateStr, $name, $bgColor, $textColor = '0000FF') use (&$holidays, $monthsRo) {
+        // validate leaves strictly (require valid start/end dates with start <= end)
+        // validate leave intervals strictly: require parseable dates and start <= end
+        $validLeaves = [];
+        foreach ($leaves as $leave) {
+            if (!is_array($leave)) {
+                continue;
+            }
+            $start = trim((string)($leave['start'] ?? ''));
+            $end = trim((string)($leave['end'] ?? ''));
+            if ($start === '' || $end === '') {
+                continue;
+            }
             try {
-                $dt = new \DateTime($dateStr);
-                $day = $dt->format('j'); // 1-31
-                $monthStr = $monthsRo[(int)$dt->format('n')]; // 1-12 -> january, february, ...
-                $formattedName = "{$day} {$monthStr}: {$name}"; // ex. 1 ianuarie: Anul Nou
-                $key = $dt->format('Y-m-d'); // yyyy-mm-dd
-                if (isset($holidays[$key])) { // holidays like easter can overlap (happened for example in 2025)
-                    $holidays[ $key]['name'] .= ' / ' . $name; // in case of overlap, the latter holiday's name takes precedence (e.g., orthodox over catholic)
-                    $holidays[$key]['bgColor'] = $bgColor; // in case of overlap, the latter holiday's color takes precedence (e.g., orthodox over catholic)
-                    $holidays[$key]['textColor'] = $textColor; // in case of overlap, the latter holiday's color takes precedence (e.g., orthodox over catholic)
-                } else {
-                    $holidays[$key] = [
-                        'name' => $formattedName,
-                        'bgColor' => $bgColor,
-                        'textColor' => $textColor,
-                        'timestamp' => $dt->getTimestamp()
-                    ];
+                $startDt = new \DateTimeImmutable($start, $tz);
+                $endDt = new \DateTimeImmutable($end, $tz);
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if ($startDt > $endDt) {
+                continue;
+            }
+
+            // collect holidays across every year touched by the leave range (handles Dec -> Jan leaves)
+            $startYear = (int)$startDt->format('Y');
+            $endYear = (int)$endDt->format('Y');
+            $spanHolidays = [];
+            for ($y = $startYear; $y <= $endYear; $y++) {
+                if (!isset($holidayDatesByYear[$y])) {
+                    $holidayDatesByYear[$y] = array_keys($this->getPublicHolidaysForYear($y, $includeCatholic));
                 }
-            } catch (\Exception $e) {}
-        };
+                foreach ($holidayDatesByYear[$y] as $hd) {
+                    $spanHolidays[] = $hd;
+                }
+            }
 
-        // fixed holidays with exact color mapping
-        $addHoliday("$year-01-01", 'Anul Nou', 'C9DAF8');
-        $addHoliday("$year-01-02", 'A doua zi după Anul Nou', 'D9EAD3');
-        $addHoliday("$year-01-06", 'Botezul Domnului - Boboteaza', 'FCE5CD');
-        $addHoliday("$year-01-07", 'Soborul Sfântului Proroc Ioan Botezătorul', 'D9D2E9');
-        $addHoliday("$year-01-24", 'Ziua Unirii Principatelor României', 'CFE2F3');
-        $addHoliday("$year-05-01", 'Ziua Muncii', 'FFFF00');
-        $addHoliday("$year-06-01", 'Ziua Copilului', 'F3F3F3');
-        $addHoliday("$year-08-15", 'Adormirea Maicii Domnului', 'E06666');
-        $addHoliday("$year-11-30", 'Sfântul Andrei', 'B4A7D6');
-        $addHoliday("$year-12-01", 'Ziua Marii Uniri', '93C47D');
-        $addHoliday("$year-12-25", 'Crăciunul', '93C47D');
-        $addHoliday("$year-12-26", 'A doua zi de Crăciunul', '93C47D');
-
-        // dynamic catholic
-        try {
-            $ce = $this->getCatholicEasterDate($year);
-            $gf = (clone $ce)->modify('-2 days'); // good friday
-            $e2 = (clone $ce)->modify('+1 day'); // easter monday
-            $r1 = (clone $ce)->modify('+49 days'); // hungarian pentecost
-            $r2 = (clone $ce)->modify('+50 days'); // hungarian whit monday
-
-            $addHoliday($gf->format('Y-m-d'), 'Vinerea Mare (Catolic)', '785E2F', '00FF00');
-            $addHoliday($ce->format('Y-m-d'), 'Paște (Catolic)', '785E2F', '00FF00');
-            $addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște (Catolic)', '785E2F', '00FF00');
-            $addHoliday($r1->format('Y-m-d'), 'Rusalii HU', '785E2F', '00FF00');
-            $addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii HU', '785E2F', '00FF00');
-        } catch (\Exception $e) {}
-
-        // dynamic orthodox
-        try {
-            $oe = $this->getOrthodoxEasterDate($year);
-            $gf = (clone $oe)->modify('-2 days'); // good friday
-            $e2 = (clone $oe)->modify('+1 day'); // easter monday
-            $r1 = (clone $oe)->modify('+49 days'); // romanian pentecost
-            $r2 = (clone $oe)->modify('+50 days'); // romanian whit monday
-
-            $addHoliday($gf->format('Y-m-d'), 'Vinerea Mare', 'F6B26B');
-            $addHoliday($oe->format('Y-m-d'), 'Paște ortodox', 'F6B26B');
-            $addHoliday($e2->format('Y-m-d'), 'A doua zi de Paște ortodox', 'F6B26B');
-            $addHoliday($r1->format('Y-m-d'), 'Rusalii RO', 'F6B26B');
-            $addHoliday($r2->format('Y-m-d'), 'A doua zi de Rusalii RO', 'F6B26B');
-        } catch (\Exception $e) {}
-
-        // sort by timestamp for chronological flow
-        uasort($holidays, function($a, $b) {
-            return $a['timestamp'] <=> $b['timestamp']; // spaceship operator for comparing timestamps - returns -1 if a<b, 0 if a==b, 1 if a>b
-        });
-
-        $holidayDates = array_keys($holidays);
+            $validLeaves[] = [
+                'start' => $startDt->format('Y-m-d'),
+                'end' => $endDt->format('Y-m-d'),
+                'label' => $startDt->format('d.m.Y') . ' - ' . $endDt->format('d.m.Y'),
+                'days' => $this->getWorkingDays($startDt->format('Y-m-d'), $endDt->format('Y-m-d'), $spanHolidays),
+            ];
+        }
 
         // formatting and styling
         $sheet->getParent()->getDefaultStyle()->getFont()->setName('Arial')->setSize(11);
@@ -275,8 +386,7 @@ class DocumentDataService {
         $sheet->getColumnDimension('C')->setWidth(30);
         $sheet->getColumnDimension('D')->setWidth(15);
 
-        $maxRows = max(count($holidays), count($leaves));
-        $totalLeaveDays = 0;
+        $maxRows = max(count($holidays), count($validLeaves));
         $holidayKeys = array_keys($holidays);
 
         $thinBlackBorder = [
@@ -296,18 +406,14 @@ class DocumentDataService {
             // holiday data (columns A and B only)
             if (isset($holidayKeys[$i])) {
                 $dateStr = $holidayKeys[$i];
-                $hol = $holidays[$dateStr]; // get the holiday data from the array
-                
-                if (!empty($hol['isEmpty'])) {
-                    $sheet->setCellValue('A' . $row, '-');
-                } else {
-                    $dayOfWeek = (new \DateTime($dateStr))->format('N'); // get the day of the week as a number (1 for Monday, 2 for Tuesday, etc.)
-                    $sheet->setCellValue('A' . $row, $daysRo[$dayOfWeek]);
-                }
+                $hol = $holidays[$dateStr];
+
+                $dayOfWeek = (int)$hol['date']->format('N');
+                $sheet->setCellValue('A' . $row, $daysRo[$dayOfWeek]);
                 $sheet->setCellValue('B' . $row, $hol['name']);
 
-                $bgColor = $hol['bgColor']; // get the background color of the cell
-                $textColor = $hol['textColor']; // get the text color of the cell
+                $bgColor = $hol['bgColor'];
+                $textColor = $hol['textColor'];
 
                 $sheet->getStyle("A{$row}:B{$row}")->getFont()->getColor()->setARGB('FF' . $textColor);
                 $sheet->getStyle("A{$row}:B{$row}")->getFill()
@@ -317,38 +423,25 @@ class DocumentDataService {
             }
 
             // leave data (columns C and D only)
-            if (isset($leaves[$i])) {
-                $start = $leaves[$i]['start']; // get the start date of the leave
-                $end = $leaves[$i]['end']; // get the end date of the leave
-                
-                if ($start && $end) {
-                    try {
-                        $startDt = new \DateTime($start);
-                        $endDt = new \DateTime($end);
-                        $intervalStr = $startDt->format('d.m.Y') . ' - ' . $endDt->format('d.m.Y');
-                        
-                        $days = $this->getWorkingDays($start, $end, $holidayDates);
-                        $totalLeaveDays += $days;
+            if (isset($validLeaves[$i])) {
+                $leaveItem = $validLeaves[$i];
+                $this->setSafeUserCell($sheet, 'C' . $row, $leaveItem['label']);
+                $sheet->setCellValue('D' . $row, $leaveItem['days']);
 
-                        $sheet->setCellValue('C' . $row, $intervalStr);
-                        $sheet->setCellValue('D' . $row, $days);
-                        
-                        $sheet->getStyle("C{$row}:D{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                        
-                        $lColor = $leaveColors[$i % count($leaveColors)];
-                        $sheet->getStyle("C{$row}:D{$row}")->getFill()
-                            ->setFillType(Fill::FILL_SOLID)
-                            ->getStartColor()->setARGB('FF' . $lColor);
-                            
-                        $sheet->getStyle("C{$row}:D{$row}")->applyFromArray($thinBlackBorder);
-                    } catch (\Exception $e) {}
-                }
+                $sheet->getStyle("C{$row}:D{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                $lColor = $leaveColors[$i % count($leaveColors)];
+                $sheet->getStyle("C{$row}:D{$row}")->getFill()
+                    ->setFillType(Fill::FILL_SOLID)
+                    ->getStartColor()->setARGB('FF' . $lColor);
+
+                $sheet->getStyle("C{$row}:D{$row}")->applyFromArray($thinBlackBorder);
             }
         }
 
         // render Total row specifically on the block where leaves end
-        if (count($leaves) > 0) {
-            $totalRow = 4 + count($leaves);
+        if (count($validLeaves) > 0) {
+            $totalRow = 4 + count($validLeaves);
 
             $sheet->setCellValue('D' . $totalRow, '=SUM(D4:D' . ($totalRow - 1) . ')');
             $sheet->getStyle('D' . $totalRow)->applyFromArray([
@@ -383,7 +476,8 @@ class DocumentDataService {
      * @param int $month The month number (1-12)
      * @param int $year The year
      */
-    private function buildCustomMonthSheet(Worksheet $sheet, array $weeks, int $month, int $year) {
+    private function buildCustomMonthSheet(Worksheet $sheet, array $weeks, int $month, int $year): void {
+        $tz = new \DateTimeZone('Europe/Bucharest');
         // default font for consistency with other sheets
         $sheet->getParent()->getDefaultStyle()->getFont()->setName('Arial')->setSize(10);
 
@@ -392,7 +486,6 @@ class DocumentDataService {
         $sheet->setCellValue('B1', $year);
         $sheet->setCellValue('A2', 'Luna');
         $sheet->setCellValue('B2', $month);
-        $firstDay = sprintf('%04d-%02d-01', $year, $month);
         $sheet->setCellValue('A3', 'Prima zi din lună');
         $sheet->setCellValue('B3', '=DATE(anul,luna,1)');
         $sheet->getStyle('B3')->getNumberFormat()->setFormatCode('dd.mm.yyyy');
@@ -434,7 +527,7 @@ class DocumentDataService {
         $sheet->getStyle('A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER);
 
         // fill DL dates (row6 = Sunday, row7 = Monday); only populated cells get styled
-        $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
+        $firstDayOfMonth = new \DateTime(sprintf('%04d-%02d-01', $year, $month), $tz);
         $lastDayOfMonth = (clone $firstDayOfMonth)->modify('last day of this month');
 
         // extracting the Sundays of the month
@@ -591,7 +684,7 @@ class DocumentDataService {
         }
         $sheet->getStyle('B6:G7')->getNumberFormat()->setFormatCode('dd.mm.yyyy');
 
-        // Column widths and alignment
+        // column widths and alignment
         $sheet->getColumnDimension('A')->setWidth(25);
         $sheet->getColumnDimension('B')->setWidth(14);
         foreach (range('C', 'H') as $c) $sheet->getColumnDimension($c)->setWidth(14);
@@ -610,15 +703,18 @@ class DocumentDataService {
      * @param string $userName - a string with the user's name
      * @param int|null $month - the month for which the template should be generated (default: current month)
      * @param int|null $year - the year for which the template should be generated (default: current year)
+     * @param bool|string $catholicEaster - whether to include Catholic Easter/Pentecost holidays
      * @return string - the path to the generated temporary file
      */
-    public function generateAnnexTemplate(array $activities, array $observations = [], string $userName = '', ?int $month = null, ?int $year = null) {
+    public function generateAnnexTemplate(array $activities, array $observations = [], string $userName = '', ?int $month = null, ?int $year = null, bool|string $catholicEaster = false) {
+        $now = UserIdentityHelper::bucharestNow();
         if($month === null) { // setting month to current month if not specified
-            $month = (int)date('n');
+            $month = (int)$now->format('n');
         }
         if($year === null) { // setting year to current year if not specified
-            $year = (int)date('Y');
+            $year = (int)$now->format('Y');
         }
+        $includeCatholic = UserIdentityHelper::isTruthyParam($catholicEaster);
 
         // getting the weeks of the month
         $weeks = $this->getWeeksForMonth($year, $month);
@@ -637,7 +733,7 @@ class DocumentDataService {
             $sheet->setTitle('TCMDD-săpt-' . ($index + 1));
 
             // creating template and filling in the data for the current sheet
-            $this->buildSheet($sheet, $week, $month, $year, $userName, $observations, $activities);
+            $this->buildSheet($sheet, $week, $month, $year, $userName, $observations, $activities, $includeCatholic);
         }
 
         $firstSheet = $spreadsheet->getSheet(0);
@@ -658,8 +754,12 @@ class DocumentDataService {
         $spreadsheet->setActiveSheetIndex(0);
 
         // save temp file
+        // save temp file; disable formula pre-calculation so leading '=' user strings never crash PhpSpreadsheet
+        // and force Excel/LibreOffice to recalculate all COUNTIF/SUM formulas when opened
         $tempFile = $this->tempManager->getTemporaryFile('.xlsx');
         $writer = new Xlsx($spreadsheet);
+        $writer->setPreCalculateFormulas(false);
+        $writer->setForceFullCalc(true);
         $writer->save($tempFile);
 
         return $tempFile;
@@ -674,8 +774,9 @@ class DocumentDataService {
      * @param string $userName - The name of the user
      * @param array $observations - The observations of the user
      * @param array $activities - The activities of the user
+     * @param bool $includeCatholic - Whether to exclude Catholic Easter/Pentecost holidays
      */
-    private function buildSheet(Worksheet $sheet, array $week, int $month, int $year, string $userName, array $observations, array $activities) {
+    private function buildSheet(Worksheet $sheet, array $week, int $month, int $year, string $userName, array $observations, array $activities, bool $includeCatholic = false) {
         // setting row heights
         $sheet->getRowDimension(4)->setRowHeight(40);
         $sheet->getRowDimension(7)->setRowHeight(30);
@@ -698,7 +799,7 @@ class DocumentDataService {
 
         // header
         $sheet->setCellValue('A1', 'Universitatea Politehnica Timișoara');
-        $sheet->setCellValue('A2', 'Departamentul de Calculatoare si Tehnologia Informației');
+        $sheet->setCellValue('A2', 'Departamentul de Calculatoare și Tehnologia Informației');
 
         // title
         $sheet->mergeCells('C4:I4');
@@ -743,7 +844,7 @@ class DocumentDataService {
         // days of week
         $days = ['Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă', 'Duminică'];
         $shortMonths = [1 => 'ian.', 2 => 'feb.', 3 => 'mar.', 4 => 'apr.', 5 => 'mai', 6 => 'iun.', 7 => 'iul.', 8 => 'aug.', 9 => 'sept.', 10 => 'oct.', 11 => 'nov.', 12 => 'dec.'];
-        $holidays = ['01-01', '01-02', '01-06', '01-07', '01-24', '05-01', '06-01', '08-15', '11-30', '12-01', '12-25', '12-26'];
+        $holidays = array_column($this->getPublicHolidaysForYear($year, $includeCatholic), 'md');
         $colLetters = ['D', 'E', 'F', 'G', 'H', 'I', 'J']; // these are the columns which contain the headers of the days of the week (ex. 'D' for monday, ..., 'J' for sunday)
         
         // filling in the days of the week headers
@@ -758,7 +859,7 @@ class DocumentDataService {
         // time slots and filling with data
         $times = ['08-09','09-10','10-11','11-12','12-13','13-14','14-15','15-16','16-17','17-18','18-19','19-20','20-21','21-22'];
         $sheet->mergeCells('A9:B22'); // cell where the name of the staff is going to be written
-        $sheet->setCellValue('A9', $userName !== '' ? $userName : "Nume și prenume\ncadru didactic");
+        $this->setSafeUserCell($sheet, 'A9', $userName !== '' ? $userName : "Nume și prenume\ncadru didactic");
 
         $row = 9;
         foreach($times as $time) {
@@ -857,8 +958,12 @@ class DocumentDataService {
                 if($currentHour >= 8 && $currentHour <= 21) {
                     $targetRow = 9 + ($currentHour - 8); // calculates the target row for the current hour, where it should be in the annex table
 
-                    // injects the abbreviation in the appropriate cell
-                    $sheet->setCellValue($colLetter . $targetRow, $abbreviation);
+                    // injects the abbreviation safely in the appropriate cell
+                    if ($abbreviation === '-') {
+                        $sheet->setCellValue($colLetter . $targetRow, '-');
+                    } else {
+                        $this->setSafeUserCell($sheet, $colLetter . $targetRow, (string)$abbreviation);
+                    }
                     $sheet->getStyle($colLetter . $targetRow)->getFont()->setBold(true);
                     
                     // if the activity is not a non-working activity, it adds the duration to the daily total for that day of the week (if it's within the working hours)
@@ -960,18 +1065,18 @@ class DocumentDataService {
         $sheet->getStyle('A25')->getFont()->setBold(true)->getColor()->setARGB('FF0000');
         $sheet->getStyle('A25')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
-        $allObservations = array_merge(['Cine a fost in delegație, să NU uite să completeze.'], array_values($observations));
+        $allObservations = array_merge(['Cine a fost în delegație, să NU uite să completeze.'], array_values($observations));
         
         $startRow = 25;
         foreach ($allObservations as $index => $observation) {
-            $row = $startRow + $index; // This ensures numbering starts from 1 at row 25
+            $row = $startRow + $index; // this ensures numbering starts from 1 at row 25
 
             $sheet->setCellValue('C' . $row, ($index + 1) . '.');
             $sheet->getStyle('C' . $row)->getFont()->setBold(true)->getColor()->setARGB('FF0000');
             $sheet->getStyle('C' . $row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
             $sheet->mergeCells('D' . $row . ':K' . $row);
-            $sheet->setCellValue('D' . $row, $observation);
+            $this->setSafeUserCell($sheet, 'D' . $row, (string)$observation);
             $sheet->getStyle('D' . $row)->getFont()->setBold(true)->getColor()->setARGB('FF0000');
             $sheet->getStyle('D' . $row . ':K' . $row)->getAlignment()->setWrapText(true);
         }
@@ -987,13 +1092,15 @@ class DocumentDataService {
      * @param string $academicRank - Academic rank of the user
      * @param string $crtNumber - Number of the timesheet
      * @param string $orthodoxEaster - Date of the Orthodox Easter
-     * @param string $catholicEaster - Date of the Catholic Easter
+     * @param string $catholicEaster - Flag/date enabling optional Catholic Easter/Pentecost holidays
      * @param array $leaves - Array of leaves to be included in the timesheet
      * @return string|null - Path to the generated timesheet
      */
     public function generateMonthlyTimesheetTemplate(array $activities, array $observations = [], string $userName = '', ?int $month = null, ?int $year = null, string $academicRank = '', string $crtNumber = '1', string $orthodoxEaster = '', string $catholicEaster = '', array $leaves = []) {
-        if ($month === null) $month = (int)date('n');
-        if ($year === null) $year = (int)date('Y');
+        $now = UserIdentityHelper::bucharestNow();
+        if ($month === null) $month = (int)$now->format('n');
+        if ($year === null) $year = (int)$now->format('Y');
+        $includeCatholic = UserIdentityHelper::isTruthyParam($catholicEaster);
 
         $spreadsheet = new Spreadsheet();
         
@@ -1027,8 +1134,9 @@ class DocumentDataService {
         $sheet->setCellValue('B5', $dateString);
         $sheet->getStyle('B5:V5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        $firstDayOfMonthStr = sprintf('%04d-%02d-01', $year, $month);
-        $lastDayOfMonthStr = date('Y-m-t', strtotime($firstDayOfMonthStr));
+        $tz = new \DateTimeZone('Europe/Bucharest');
+        $firstDayObj = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month), $tz);
+        $lastDayObj = $firstDayObj->modify('last day of this month');
 
         // table header
         $headers = [
@@ -1125,7 +1233,7 @@ class DocumentDataService {
 
         // setting the period of the month and filling it in the row under the table column headers + formatting
         $sheet->mergeCells('B8:V8');
-        $sheet->setCellValue('B8', "Perioada " . date('d.m.Y', strtotime($firstDayOfMonthStr)) . " ‒ " . date('d.m.Y', strtotime($lastDayOfMonthStr)));
+        $sheet->setCellValue('B8', "Perioada " . $firstDayObj->format('d.m.Y') . " ‒ " . $lastDayObj->format('d.m.Y'));
         $sheet->getStyle('B8')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->getStyle('B8')->getFont()->setBold(true)->setItalic(true)->setSize(9);
         $sheet->getStyle('B8:V8')->applyFromArray([
@@ -1191,28 +1299,7 @@ class DocumentDataService {
 
         $delegationTypes = ['Deplasare internă', 'Deplasare externă'];
 
-        // holidays
-        $holidays = ['01-01', '01-02', '01-06', '01-07', '01-24', '05-01', '06-01', '08-15', '11-30', '12-01', '12-25', '12-26'];
-
-        try {
-            $oe = $this->getOrthodoxEasterDate($year); // returns the date of the orthodox easter (sunday)
-            $holidays[] = (clone $oe)->modify('-2 days')->format('m-d'); // orthodox good friday
-            $holidays[] = $oe->format('m-d'); // orthodox easter sunday
-            $holidays[] = (clone $oe)->modify('+1 day')->format('m-d'); // orthodox easter monday
-            $holidays[] = (clone $oe)->modify('+49 days')->format('m-d'); // orthodox pentecost sunday
-            $holidays[] = (clone $oe)->modify('+50 days')->format('m-d'); // orthodox pentecost monday
-        } catch (\Exception $e) {}
-
-        if (!empty($catholicEaster)) {
-            try {
-                $ce = $this->getCatholicEasterDate($year); // returns the date of the catholic easter (sunday)
-                $holidays[] = (clone $ce)->modify('-2 days')->format('m-d'); // catholic good friday
-                $holidays[] = $ce->format('m-d'); // catholic easter sunday
-                $holidays[] = (clone $ce)->modify('+1 day')->format('m-d'); // catholic easter monday
-                $holidays[] = (clone $ce)->modify('+49 days')->format('m-d'); // catholic pentecost sunday
-                $holidays[] = (clone $ce)->modify('+50 days')->format('m-d'); // catholic pentecost monday
-            } catch (\Exception $e) {}
-        }
+        $holidays = array_column($this->getPublicHolidaysForYear($year, $includeCatholic), 'md');
 
         $dayColumnMap = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -1327,7 +1414,7 @@ class DocumentDataService {
             }
 
             $sheet->setCellValue('B' . $currentRow, $intervalLabel);
-            $sheet->setCellValue('D' . $currentRow, $academicRank);
+            $this->setSafeUserCell($sheet, 'D' . $currentRow, $academicRank);
 
             // fill in the hours
             foreach (range('E', 'T') as $col) {
@@ -1337,7 +1424,7 @@ class DocumentDataService {
             
             // observations for non-working hours (leaves, etc.)
             $obsText = !empty($weekLeaves) ? implode(', ', array_unique($weekLeaves)) : '';
-            $sheet->setCellValue('U' . $currentRow, $obsText);
+            $this->setSafeUserCell($sheet, 'U' . $currentRow, $obsText);
 
             // Keep the weekly total as an Excel formula so edits to E:T or S
             // are reflected immediately in the downloaded workbook.
@@ -1347,15 +1434,6 @@ class DocumentDataService {
             );
             $grandTotals['V'] += $weekTotals['V'];
 
-            // total working hours that should be worked for the current week (in red)
-            $startReference = $index === 0 ? 'primazi' : 'luni' . ($index + 1);
-            $endReference = (int)end($validDates)->format('N') === 7
-                ? 'duminică' . ($index + 1)
-                : 'EOMONTH(primazi,0)';
-            $sheet->setCellValue(
-                'W' . $currentRow,
-                '=NETWORKDAYS(' . $startReference . ',' . $endReference . ')*8'
-            );
             $grandTotals['W'] += $weekTotals['W'];
             $sheet->getStyle('W' . $currentRow)->getFont()->setBold(true)->getColor()->setARGB('FFFF0000');
             $currentRow++;
@@ -1365,15 +1443,20 @@ class DocumentDataService {
 
         // more formatting and injecting the crt. number, user name, academic rank, grand totals, etc.
         $sheet->mergeCells('A10:A' . $lastDataRow);
-        $sheet->setCellValue('A10', $crtNumber);
+        $trimmedCrt = trim($crtNumber);
+        if ($trimmedCrt !== '' && preg_match('/^\d+$/', $trimmedCrt) === 1) {
+            $sheet->setCellValueExplicit('A10', (int)$trimmedCrt, DataType::TYPE_NUMERIC);
+        } else {
+            $this->setSafeUserCell($sheet, 'A10', $crtNumber);
+        }
         $sheet->getStyle('A10')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         $sheet->mergeCells('C10:C' . $lastDataRow);
-        $sheet->setCellValue('C10', $userName);
+        $this->setSafeUserCell($sheet, 'C10', $userName);
         $sheet->getStyle('C10')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         $sheet->mergeCells('D10:D' . $lastDataRow);
-        $sheet->setCellValue('D10', $academicRank);
+        $this->setSafeUserCell($sheet, 'D10', $academicRank);
         $sheet->getStyle('D10')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
         $sheet->setCellValue('U' . $currentRow, 'TOTAL');
@@ -1433,7 +1516,7 @@ class DocumentDataService {
         $currentRow += 2;
 
         // general observations
-        $defaultObs = 'Cine a fost in DELEGATIE sa completeze (Coloana S s-au 18) si sa specifice ce tip de delegete este (interna/externa)';
+        $defaultObs = 'Cine a fost în DELEGAȚIE să completeze (Coloana S sau 18) și să specifice ce tip de delegație este (internă/externă)';
         $allObservations = array_merge([$defaultObs], $observations);
 
         foreach ($allObservations as $index => $obs) {
@@ -1446,7 +1529,7 @@ class DocumentDataService {
             $sheet->getStyle('C' . $currentRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
             $sheet->mergeCells('D' . $currentRow . ':T' . $currentRow);
-            $sheet->setCellValue('D' . $currentRow, $obs);
+            $this->setSafeUserCell($sheet, 'D' . $currentRow, (string)$obs);
             $sheet->getStyle('D' . $currentRow)->getFont()->setBold(true)->getColor()->setARGB('FFFF0000');
             $sheet->getStyle('D' . $currentRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
             $currentRow++;
@@ -1460,12 +1543,27 @@ class DocumentDataService {
         // add "Zile Libere" sheet (holidays + leaves)
         $holidaysSheet = $spreadsheet->createSheet();
         $holidaysSheet->setTitle('Zile_libere+CO');
-        $this->buildHolidaysSheet($holidaysSheet, $year, $orthodoxEaster, $catholicEaster, $leaves);
+        $this->buildHolidaysSheet($holidaysSheet, $year, $orthodoxEaster, $includeCatholic ? '1' : '', $leaves);
 
         // recreate the workbook's global names so formulas remain portable and continue to recalculate when users change the month or year
         $spreadsheet->addNamedRange(new NamedRange('anul', $lunaSheet, '$B$1'));
         $spreadsheet->addNamedRange(new NamedRange('luna', $lunaSheet, '$B$2'));
         $spreadsheet->addNamedRange(new NamedRange('primazi', $lunaSheet, '$B$3'));
+
+        // define `sarbatori` as a workbook-level NamedFormula array constant of Excel serial dates
+        // so NETWORKDAYS(..., sarbatori) deducts active public holidays without adding extra cells to `Luna`
+        $holidaySerials = [];
+        foreach ($this->getPublicHolidaysForYear($year, $includeCatholic) as $hol) {
+            $dt = $hol['date'];
+            $holidaySerials[] = (string)(int)Date::formattedPHPToExcel(
+                (int)$dt->format('Y'),
+                (int)$dt->format('n'),
+                (int)$dt->format('j')
+            );
+        }
+        $spreadsheet->addNamedFormula(
+            new NamedFormula('sarbatori', null, '{' . implode(',', $holidaySerials) . '}')
+        );
         foreach (range(1, 5) as $index) {
             $spreadsheet->addNamedRange(new NamedRange('duminică' . $index, $lunaSheet, '$' . chr(65 + $index) . '$6'));
             $spreadsheet->addNamedRange(new NamedRange('luni' . ($index + 1), $lunaSheet, '$' . chr(65 + $index) . '$7'));
@@ -1494,19 +1592,21 @@ class DocumentDataService {
         foreach ($pontajFormulas as $cell => $formula) {
             $sheet->setCellValue($cell, $formula);
         }
+        // populate Column W ("Ore normate") once using sequential row indices and NETWORKDAYS(..., sarbatori)
+        $validWeekRow = 10;
         foreach ($weeks as $weekIndex => $week) {
             $validDates = array_values(array_filter($week['dates'], static function ($date) use ($month) {
                 return (int)$date->format('n') === $month;
             }));
-            if ($validDates === [] || $weekIndex > 5) {
+            if ($validDates === [] || $validWeekRow > 15) {
                 continue;
             }
 
-            $row = 10 + $weekIndex;
-            $start = $weekIndex === 0 ? 'primazi' : 'luni' . ($weekIndex + 1);
+            $start = $validWeekRow === 10 ? 'primazi' : 'luni' . ($weekIndex + 1);
             $endsOnSunday = (int)end($validDates)->format('N') === 7;
             $end = $endsOnSunday ? 'duminică' . ($weekIndex + 1) : 'EOMONTH(primazi,0)';
-            $sheet->setCellValue('W' . $row, '=NETWORKDAYS(' . $start . ',' . $end . ')*8');
+            $sheet->setCellValue('W' . $validWeekRow, '=NETWORKDAYS(' . $start . ',' . $end . ',sarbatori)*8');
+            $validWeekRow++;
         }
         $sheet->getStyle('B5')->getNumberFormat()->setFormatCode('[$-ro-RO]mmmm yyyy');
 
