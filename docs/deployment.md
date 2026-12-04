@@ -147,19 +147,19 @@ Run the packager script locally or in CI:
 ```
 
 **Actions executed by the script:**
-1. Compiles frontend assets: `npm run build` $\rightarrow$ outputs `js/` and `css/`.
-2. Installs production PHP dependencies: `composer install --no-dev --no-scripts --optimize-autoloader`.
-3. Creates standalone archive: `dist/dctistafftimekeepingapp.tar.gz` (~2 MB).
-4. Restores development dependencies in local workspace.
+1. Cleans previous `build/`, `js/`, and `css/` directories and compiles fresh frontend assets (`npm run build` $\rightarrow$ outputs `js/` and `css/`, stripping `.map` source maps from the archive).
+2. Installs isolated production PHP dependencies into the staging folder (`composer install --no-dev --no-scripts --optimize-autoloader`) and removes non-runtime `vendor/` tests, examples, and docs.
+3. Creates clean standalone archives: `dist/dctistafftimekeepingapp-v<version>.tar.gz` and `dist/dctistafftimekeepingapp.tar.gz`.
 
 ---
 
 ## 5. Quick Reference & FAQ
 
-* **Compatibility:** Nextcloud 31 to 40 (not released yet, for higher Nextcloud versions than 40, please update `info.xml` file), PHP 8.1+.
-* **Required PHP Extensions:** `php-gd` and `php-zip` (required by `PhpSpreadsheet` for Excel export; pre-installed in Docker/AIO).
+* **Compatibility:** Nextcloud 31 to 40 (not released yet, for higher Nextcloud versions than 40, please update `info.xml` file), PHP 8.1 to 8.4 (validated on PHP 8.4).
+* **Required PHP Extensions:** `php-gd`, `php-zip`, `php-xml`, `php-mbstring`, and `php-intl` (required by Nextcloud and `PhpSpreadsheet` for Excel parsing/export; pre-installed in Docker/AIO).
 * **PHP Memory:** Recommended `memory_limit = 512M` for multi-sheet spreadsheet generation.
-* **Database Impact:** Nextcloud provisions a single table automatically via migration: `oc_dctistaff_activities` with 2 indexes. No manual SQL required.
+* **Recommended File Permissions:** Directories `755` and regular files `644` (with `755` on `scripts/*.sh`), owned by the web server user (`www-data` or UID `33` in AIO). `scripts/deploy.sh` applies this automatically.
+* **Database Impact:** Nextcloud provisions a single table automatically via migration: `oc_dctistaff_activities` (`user_id` `VARCHAR(64)` supports 36-char AD/LDAP UUIDs) with primary key `id` and composite index `dctistaff_act_uid_week_index` on `(user_id, week_key)`. No manual SQL required.
 * **Disable Application:**
   ```bash
   <occ_command> app:disable dctistafftimekeepingapp

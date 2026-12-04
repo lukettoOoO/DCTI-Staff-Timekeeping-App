@@ -1,20 +1,21 @@
 <!--
-    This is the main upload form for the timetable.
-    It is a sub-component of `TimetableData.vue`, and as its name suggests,
-    it is responsible for handling the upload of the Excel timetable file,
-    sending it to the backend, processing the response and normalizing the data
-    before passing it down to the rest of the app.
+	This is the main upload form for the timetable.
+	It is a sub-component of `TimetableData.vue`, and as its name suggests,
+	it is responsible for handling the upload of the Excel timetable file,
+	sending it to the backend, processing the response and normalizing the data
+	before passing it down to the rest of the app.
 -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { calculateDuration } from '../../utils/activityUtils'
+import { calculateDuration, sanitizeDisplayName } from '../../utils/activityUtils'
 
-const emit = defineEmits(['uploadComplete', 'showInfo']) // function that emits events to parent components
+const emit = defineEmits(['uploadComplete', 'showInfo', 'showDownloadInfo']) // function that emits events to parent components
 
 const fileInput = ref<HTMLInputElement | null>(null) // reactive ref that holds the HTML input element that handles file uploads
 const uploadStatus = ref('') // reactive ref that holds the upload status which renders the text shown in the UI like "Uploading...", "File uploaded successfully!" or error messages
+const uploadError = ref(false) // tracks whether uploadStatus represents an error state for Light/Dark theme styling
 
 /**
  * Type guard function that checks if the given error object has a response with error data.
@@ -51,9 +52,10 @@ function hasResponseData(error: unknown): error is { response: { data: { error: 
  * If the upload is successful, it normalizes the data and emits the uploadComplete event.
  * If the upload fails, it sets the upload status to the error message from the backend.
  */
-async function submitForm() {
+async function submitForm(): Promise<void> {
 	// check if a file has been uploaded into the HTML form
 	if (!fileInput.value?.files || fileInput.value.files.length === 0) {
+		uploadError.value = true
 		uploadStatus.value = 'Please select a file first.'
 		return
 	}
@@ -64,6 +66,7 @@ async function submitForm() {
 
 	// send the POST request to the backend
 	try {
+		uploadError.value = false
 		uploadStatus.value = 'Uploading... (this may take a few moments)'
 		const response = await axios.post(generateUrl('/apps/dctistafftimekeepingapp/upload-excel'), formData, {
 			headers: {
@@ -71,10 +74,10 @@ async function submitForm() {
 			},
 		})
 
-		// receive the response
+		// receive the response and sanitize user name against AD UUIDs
 		const rawData = response.data?.data || response.data || {}
 		const extractedData = rawData.courses || []
-		const user = response.data.user || ''
+		const user = sanitizeDisplayName(response.data?.user)
 
 		// parse and normalize the response to be in a standard format
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -117,10 +120,11 @@ async function submitForm() {
 		})
 
 		// update the status and emit the event to the parent TimetableData component which updates the extracted courses variable and handles the event
+		uploadError.value = false
 		uploadStatus.value = 'File uploaded successfully!'
 		emit('uploadComplete', { courses: mappedCourses, user })
-
 	} catch (error: unknown) {
+		uploadError.value = true
 		if (hasResponseData(error)) {
 			// set the upload status to the error message from the backend
 			uploadStatus.value = error.response.data.error
@@ -138,31 +142,45 @@ async function submitForm() {
 	<!-- main container for the upload form -->
 	<div :class="$style.formContainer">
 		<br>
-		<h2 style="margin: 0 0 12px 0;">
+		<h2 :class="$style.heading">
 			Upload a timetable .xlsx file
 		</h2>
 
-		<!-- button to trigger the infomodal containing format details -->
-		<div style="margin-bottom: 12px;">
-			<button type="button"
+		<div :class="$style.infoButtonsRow">
+			<!-- button to trigger the info modal containing format details -->
+			<button
+				type="button"
 				class="button"
 				title="Timetable Format Info"
-				style="padding: 4px 10px; font-weight: bold; font-size: 14px;"
+				:class="$style.infoButton"
 				@click="$emit('showInfo')">
 				See ideal timetable format
 			</button>
+
+			<!-- button to trigger the info modal containing details on how to download the timetable -->
+			<button
+				type="button"
+				class="button"
+				title="Timetable Download Info"
+				:class="$style.infoButton"
+				@click="$emit('showDownloadInfo')">
+				See how to download the timetable
+			</button>
 		</div>
+
 		<p>Please select an Excel file to extract the timetable data.</p>
 
 		<!-- upload form that submits the file to the backend and prevents browser reload -->
-		<form method="post"
+		<form
+			method="post"
 			enctype="multipart/form-data"
 			:class="$style.form"
 			@submit.prevent="submitForm">
 			<div :class="$style.inputGroup">
 				<label for="file"><strong>File:</strong></label>
 				<!-- file input limited to .xlsx files -->
-				<input id="file"
+				<input
+					id="file"
 					ref="fileInput"
 					name="file"
 					type="file"
@@ -173,8 +191,8 @@ async function submitForm() {
 			</button>
 		</form>
 
-		<!-- status indicator panel visible only when uploadstatus has a value -->
-		<div v-if="uploadStatus" :class="$style.status">
+		<!-- status indicator panel visible only when uploadStatus has a value -->
+		<div v-if="uploadStatus" :class="[$style.status, uploadError ? $style.statusError : '']">
 			<p>{{ uploadStatus }}</p>
 		</div>
 	</div>
@@ -183,39 +201,72 @@ async function submitForm() {
 <style module>
 /* container spacing from subsequent elements */
 .formContainer {
-    margin-bottom: 24px;
+	margin-bottom: 24px;
+}
+
+.heading {
+	margin: 0 0 12px 0;
+}
+
+/* horizontal wrapping container for the help modal trigger buttons */
+.infoButtonsRow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.infoButton {
+	padding: 4px 10px;
+	font-weight: bold;
+	font-size: 14px;
 }
 
 /* vertical layout structure for form components */
 .form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    max-width: 400px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	max-width: 400px;
 }
 
 /* container for label and input alignment */
 .inputGroup {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
 /* style overrides for file input using nextcloud theme variables for theme compatibility */
 .inputGroup input {
-    padding: 8px;
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    background-color: var(--color-main-background, #fff);
-    color: var(--color-main-text, #333);
+	padding: 8px;
+	border: 1px solid var(--color-border, #ccc);
+	border-radius: var(--border-radius-large, 8px);
+	background-color: var(--color-main-background, #fff);
+	color: var(--color-main-text, #333);
 }
 
-/* distinct status message panel styling */
+/* distinct status message panel styling using Nextcloud theme variables for Light & Dark mode */
 .status {
-    margin-top: 16px;
-    padding: 12px;
-    border-radius: 4px;
-    background-color: #2e2e2e;
-    color: rgb(255, 255, 255);
+	margin-top: 16px;
+	padding: 12px;
+	border-radius: var(--border-radius-large, 8px);
+	background-color: var(--color-background-dark, #f5f5f5);
+	color: var(--color-main-text, #222);
+	border: 1px solid var(--color-border, #dcdcdc);
+}
+
+.status p {
+	margin: 0;
+}
+
+/* highlight border, subtle alert tint, and bright readable error text in Light & Dark mode */
+.statusError {
+	background-color: color-mix(in srgb, #ff4d4f 14%, var(--color-main-background, #ffffff));
+	border-color: #ef4444;
+	border-color: color-mix(in srgb, #ff4d4f 75%, var(--color-main-text, #ffffff));
+	color: #ff7b7b;
+	color: color-mix(in srgb, #ff4d4f 68%, var(--color-main-text, #ffffff));
+	font-weight: 600;
 }
 </style>

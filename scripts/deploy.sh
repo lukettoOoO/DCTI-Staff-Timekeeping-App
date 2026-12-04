@@ -4,9 +4,13 @@ set -e
 
 APP_ID="dctistafftimekeepingapp"
 
-echo "1. Setting web user ownership (UID 33 / www-data)..."
+echo "1. Setting web user ownership (UID 33 / www-data) and safe permissions..."
 chown -R 33:33 . 2>/dev/null || chown -R www-data:www-data . 2>/dev/null || true
-chmod -R 755 .
+# Apply least-privilege permissions: traversable directories (755), non-executable files (644),
+# and executable bit restricted solely to helper shell scripts under scripts/.
+find . -type d -exec chmod 755 {} +
+find . -type f -exec chmod 644 {} +
+chmod 755 scripts/*.sh 2>/dev/null || true
 
 echo "2. Enabling application via OCC..."
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "nextcloud-aio-nextcloud"; then
