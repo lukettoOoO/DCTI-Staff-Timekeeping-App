@@ -5,7 +5,6 @@
 	</testsuite>
 	<source>
 		<include>
-			<directory suffix=".php">../appinfo</directory>
 			<directory suffix=".php">../lib</directory>
 		</include>
 	</source>

@@ -147,10 +147,9 @@ Run the packager script locally or in CI:
 ```
 
 **Actions executed by the script:**
-1. Compiles frontend assets: `npm run build` $\rightarrow$ outputs `js/` and `css/`.
-2. Installs production PHP dependencies: `composer install --no-dev --no-scripts --optimize-autoloader`.
-3. Creates standalone archive: `dist/dctistafftimekeepingapp.tar.gz` (~2 MB).
-4. Restores development dependencies in local workspace.
+1. Cleans previous `build/`, `js/`, and `css/` directories and compiles fresh frontend assets (`npm run build` $\rightarrow$ outputs `js/` and `css/`, stripping `.map` source maps from the archive).
+2. Installs isolated production PHP dependencies into the staging folder (`composer install --no-dev --no-scripts --optimize-autoloader`) and removes non-runtime `vendor/` tests, examples, and docs.
+3. Creates clean standalone archives: `dist/dctistafftimekeepingapp-v<version>.tar.gz` and `dist/dctistafftimekeepingapp.tar.gz`.
 
 ---
 

@@ -697,7 +697,7 @@ function unclaimCourse(course: Course, index: number): void {
 
 /* standard table header and cell formatting */
 .table th, .table td {
-	text-align: left;
+	text-align: start;
 	padding: 8px 10px;
 	border-bottom: 1px solid var(--color-border, #ccc);
 	font-size: 13px;
@@ -754,7 +754,7 @@ function unclaimCourse(course: Course, index: number): void {
 	color: #ffffff;
 	font-size: 11px;
 	font-weight: 900;
-	margin-right: 5px;
+	margin-inline-end: 5px;
 	vertical-align: middle;
 	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.25);
 	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.28);

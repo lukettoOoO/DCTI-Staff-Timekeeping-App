@@ -46,7 +46,7 @@ class ActivityController extends Controller {
 		ActivityService $activityService,
 		IDBConnection $dbConnection,
 		LoggerInterface $logger,
-		ILockingProvider $lockingProvider
+		ILockingProvider $lockingProvider,
 	) {
 		parent::__construct($appName, $request);
 		$this->userSession = $userSession;
@@ -120,21 +120,21 @@ class ActivityController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/activities')]
 	public function getActivities(): DataResponse {
-        // validate if the user is logged in
+		// validate if the user is logged in
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new DataResponse(['error' => 'User not logged in.'], 403);
 		}
-        // get the user id
+		// get the user id
 		$userId = $user->getUID();
 
-        // get activities for the user
+		// get activities for the user
 		try {
-            // use the activity service to get activities for the user
+			// use the activity service to get activities for the user
 			$activities = $this->activityService->getActivitiesForUser($userId);
-            // return the activities in a JSON response to the frontend
+			// return the activities in a JSON response to the frontend
 			return new DataResponse(['activities' => $activities]);
-        // in case of an error, return the error message with the status code 500 (internal server error)
+			// in case of an error, return the error message with the status code 500 (internal server error)
 		} catch (\Throwable $e) {
 			// log full diagnostics to Nextcloud's PSR-3 logger without leaking internal details to the client
 			$this->logger->error('Failed to fetch activities: ' . $e->getMessage(), [
@@ -208,7 +208,7 @@ class ActivityController extends Controller {
 		try {
 			$savedActivity = $this->executeWithUserLockAndTransaction(
 				$userId,
-				fn() => $this->activityService->saveActivity($userId, $courseData, $fallbackStaff)
+				fn () => $this->activityService->saveActivity($userId, $courseData, $fallbackStaff)
 			);
 
 			return new DataResponse([
@@ -273,7 +273,7 @@ class ActivityController extends Controller {
 		}
 
 		try {
-			$savedIds = $this->executeWithUserLockAndTransaction($userId, function() use ($courses, $userId, $fallbackStaff): array {
+			$savedIds = $this->executeWithUserLockAndTransaction($userId, function () use ($courses, $userId, $fallbackStaff): array {
 				$ids = [];
 				foreach ($courses as $index => $course) {
 					if (!is_array($course)) {
@@ -342,7 +342,7 @@ class ActivityController extends Controller {
 
 		try {
 			// run inside user lock + transaction so multi-row series deletions stay atomic
-			$this->executeWithUserLockAndTransaction($userId, function() use ($id, $userId, $scope): void {
+			$this->executeWithUserLockAndTransaction($userId, function () use ($id, $userId, $scope): void {
 				$this->activityService->deleteActivity((int)$id, $userId, $scope);
 			});
 			return new DataResponse(['success' => true]);
@@ -379,7 +379,7 @@ class ActivityController extends Controller {
 		$userId = $user->getUID();
 
 		try {
-			$this->executeWithUserLockAndTransaction($userId, function() use ($userId): void {
+			$this->executeWithUserLockAndTransaction($userId, function () use ($userId): void {
 				$this->activityService->deleteAllActivitiesForUser($userId);
 			});
 			return new DataResponse(['success' => true]);

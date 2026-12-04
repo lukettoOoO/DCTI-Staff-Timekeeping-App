@@ -54,7 +54,7 @@ class DocumentController extends Controller {
 		DocumentDataService $documentDataService,
 		ActivityService $activityService,
 		ITempManager $tempManager,
-		LoggerInterface $logger
+		LoggerInterface $logger,
 	) {
 		parent::__construct($appName, $request);
 		$this->userSession = $userSession;
@@ -282,7 +282,7 @@ class DocumentController extends Controller {
 		}
 
 		$uploadedFile = $this->request->getUploadedFile('file');
-		if (empty($uploadedFile) || !is_array($uploadedFile)) {
+		if (empty($uploadedFile)) {
 			return new DataResponse(['error' => 'No file uploaded'], Http::STATUS_BAD_REQUEST);
 		}
 
@@ -306,6 +306,9 @@ class DocumentController extends Controller {
 		}
 
 		$tmpFilePath = $this->tempManager->getTemporaryFile('.xlsx');
+		if ($tmpFilePath === false) {
+			return new DataResponse(['error' => 'Failed to allocate temporary file.'], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
 		if (!move_uploaded_file((string)$uploadedFile['tmp_name'], $tmpFilePath)) {
 			return new DataResponse(['error' => 'Failed to move uploaded file to tmp folder!'], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}

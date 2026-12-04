@@ -12,10 +12,10 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
-use OCP\IRequest;
-use OCP\IUserSession;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\IRequest;
+use OCP\IUserSession;
 
 /**
  * This class handles requests for rendering the main page of the app.
@@ -40,7 +40,7 @@ class PageController extends Controller {
 		IRequest $request,
 		IEventDispatcher $eventDispatcher,
 		IInitialState $initialState,
-		IUserSession $userSession
+		IUserSession $userSession,
 	) {
 		parent::__construct($appName, $request);
 		$this->eventDispatcher = $eventDispatcher;
@@ -48,15 +48,15 @@ class PageController extends Controller {
 		$this->userSession = $userSession;
 	}
 
-    /**
-     * Renders the main page of the app and dispatches an event to render the reference sidebar if needed.
+	/**
+	 * Renders the main page of the app and dispatches an event to render the reference sidebar if needed.
 	 * The route is called when the app is launched using the Nextcloud sidebar. (the route being specified in the info.xml file)
 	 * @param ?string $getParameter - optional parameter that can be passed to the route (ex. a file path)
 	 * @return TemplateResponse - the response that is returned to the frontend, loading the frontend vue app
-     */
-    #[NoCSRFRequired] // this annotation is used to indicate that this route does not require CSRF protection
-    #[NoAdminRequired] // this annotation is used to indicate that this route does not require admin privileges
-    #[FrontpageRoute(verb: 'GET', url: '/')] // this annotation is used to indicate that this route responds to a GET request from the Nextcloud sidebar, and the URL is "/"
+	 */
+	#[NoCSRFRequired] // this annotation is used to indicate that this route does not require CSRF protection
+	#[NoAdminRequired] // this annotation is used to indicate that this route does not require admin privileges
+	#[FrontpageRoute(verb: 'GET', url: '/')] // this annotation is used to indicate that this route responds to a GET request from the Nextcloud sidebar, and the URL is "/"
 	public function index(?string $getParameter = null): TemplateResponse {
 		$this->eventDispatcher->dispatchTyped(new RenderReferenceEvent()); // dispatches an event to render the reference sidebar if needed
 

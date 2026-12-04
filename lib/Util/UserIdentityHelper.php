@@ -41,7 +41,7 @@ class UserIdentityHelper {
 	 */
 	public static function sanitizeDisplayName(?string $name, ?string $uid = null): string {
 		// strip ASCII control characters (newlines, tabs, null bytes) to prevent header/cell injection
-		$cleaned = preg_replace('/[\x00-\x1F\x7F]+/u', '', (string)($name ?? ''));
+		$cleaned = preg_replace('/[\x00-\x1F\x7F]+/u', '', $name ?? '');
 		$trimmed = trim((string)$cleaned);
 
 		// reject empty values or raw UUID strings

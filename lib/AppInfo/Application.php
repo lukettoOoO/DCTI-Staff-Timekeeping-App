@@ -52,18 +52,18 @@ class Application extends App implements IBootstrap {
 	 * @param IRegistrationContext $context - The registration context provided by the Nextcloud instance
 	 */
 	public function register(IRegistrationContext $context): void {
-		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Db\ActivityMapper::class, function(\Psr\Container\ContainerInterface $c) {
+		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Db\ActivityMapper::class, function (\Psr\Container\ContainerInterface $c) {
 			return new \OCA\DCTIStaffTimekeepingApp\Db\ActivityMapper($c->get(\OCP\IDBConnection::class));
 		});
-		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Service\ActivityService::class, function(\Psr\Container\ContainerInterface $c) {
+		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Service\ActivityService::class, function (\Psr\Container\ContainerInterface $c) {
 			return new \OCA\DCTIStaffTimekeepingApp\Service\ActivityService($c->get(\OCA\DCTIStaffTimekeepingApp\Db\ActivityMapper::class));
 		});
-		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Data\TimetableDataService::class, function(\Psr\Container\ContainerInterface $c) {
+		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Data\TimetableDataService::class, function (\Psr\Container\ContainerInterface $c) {
 			// Load vendor/autoload.php only when parsing uploaded .xlsx timetables
 			self::ensureVendorAutoload();
 			return new \OCA\DCTIStaffTimekeepingApp\Data\TimetableDataService();
 		});
-		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Data\DocumentDataService::class, function(\Psr\Container\ContainerInterface $c) {
+		$context->registerService(\OCA\DCTIStaffTimekeepingApp\Data\DocumentDataService::class, function (\Psr\Container\ContainerInterface $c) {
 			// Load vendor/autoload.php only when generating .xlsx export workbooks
 			self::ensureVendorAutoload();
 			return new \OCA\DCTIStaffTimekeepingApp\Data\DocumentDataService($c->get(\OCP\ITempManager::class));

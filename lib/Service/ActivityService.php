@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace OCA\DCTIStaffTimekeepingApp\Service;
 
+use Exception;
 use OCA\DCTIStaffTimekeepingApp\Db\Activity;
 use OCA\DCTIStaffTimekeepingApp\Db\ActivityMapper;
 use OCA\DCTIStaffTimekeepingApp\Util\UserIdentityHelper;
-use Exception;
 
 /**
  * Manages the interactions with the database through the ActivityMapper. (intermediary between controller and ActivityMapper)
@@ -98,7 +98,7 @@ class ActivityService {
 		// Re-index with array_values() after filtering so sequential iteration stays clean
 		$this->activityCache[$userId] = array_values(array_filter(
 			$this->activityCache[$userId],
-			static fn(Activity $a): bool => $a->getId() !== $activityId
+			static fn (Activity $a): bool => $a->getId() !== $activityId
 		));
 	}
 
@@ -233,8 +233,8 @@ class ActivityService {
 	/**
 	 *  Get all activities for a given user in array format with specific properties.
 	 *  This is done to convert the data between the database layer (Activity entity) and the format of data used in the frontend (Vue.js).
-	 *  @param string $userId
-	 *  @return array
+	 * @param string $userId
+	 * @return array
 	 * */
 	public function getActivitiesForUser(string $userId): array {
 		$activities = $this->getCachedActivities($userId); // gets all activities for the given user from the cache
@@ -356,7 +356,7 @@ class ActivityService {
 		Activity $existingActivity,
 		array $matchingActivities,
 		array $normalizedData,
-		int $parentActivityId
+		int $parentActivityId,
 	): Activity {
 		// collect every unique (year, month) covered by the existing series and target week
 		$monthSet = [];
@@ -385,7 +385,7 @@ class ActivityService {
 
 		// fallback if series had no parseable week_keys
 		if ($targetWeekKeys === []) {
-			$seriesIds = array_values(array_filter(array_map(static fn(Activity $a): ?int => $a->getId(), $matchingActivities), static fn(?int $id): bool => $id !== null));
+			$seriesIds = array_values(array_filter(array_map(static fn (Activity $a): ?int => $a->getId(), $matchingActivities), static fn (?int $id): bool => $id !== null));
 			$savedActivity = $existingActivity;
 			foreach ($matchingActivities as $matchingActivity) {
 				$this->deleteOverlappingActivitiesForSlot($userId, $normalizedData, $matchingActivity->getWeekKey(), $seriesIds);
@@ -521,259 +521,261 @@ class ActivityService {
 		return $holidays;
 	}
 
-    /**
-     * Copy editable fields from a request payload onto an activity entity.
-     * @param array<string, mixed> $courseData - activity as array (parsed json object)
-     * @param bool $preserveWeekKey - if true, the week key will not be updated
-     * @return void
-     */
-    private function applyCourseDataToActivity(Activity $activity, array $courseData, bool $preserveWeekKey): void {
-        $activity->setActivityName($courseData['activity_name'] ?? '');
-        $activity->setType($courseData['type'] ?? '');
-        $activity->setLocation($courseData['location'] ?? '');
-        $activity->setStaff($courseData['staff'] ?? '');
-        $activity->setDay($courseData['day'] ?? '');
-        $activity->setStartTime($courseData['start_time'] ?? '');
-        $activity->setEndTime($courseData['end_time'] ?? '');
-        $activity->setDurationHours((float)($courseData['duration_hours'] ?? 0));
+	/**
+	 * Copy editable fields from a request payload onto an activity entity.
+	 * @param array<string, mixed> $courseData - activity as array (parsed json object)
+	 * @param bool $preserveWeekKey - if true, the week key will not be updated
+	 * @return void
+	 */
+	private function applyCourseDataToActivity(Activity $activity, array $courseData, bool $preserveWeekKey): void {
+		$activity->setActivityName((string)($courseData['activity_name'] ?? ''));
+		$activity->setType((string)($courseData['type'] ?? ''));
+		$activity->setLocation((string)($courseData['location'] ?? ''));
+		$activity->setStaff((string)($courseData['staff'] ?? ''));
+		$activity->setDay((string)($courseData['day'] ?? ''));
+		$activity->setStartTime((string)($courseData['start_time'] ?? ''));
+		$activity->setEndTime((string)($courseData['end_time'] ?? ''));
+		$activity->setDurationHours((float)($courseData['duration_hours'] ?? 0));
 
-        // allow week key updates only if we are not editing an entire recurring series
-        if (!$preserveWeekKey) {
-            $activity->setWeekKey($courseData['week_key'] ?? null);
-        }
-        
-        // check if parent_activity_id was explicitly provided in the request payload
-        // this safely disconnects an activity from its recurring series without overwriting it if the frontend simply omitted the field
-        if (array_key_exists('parent_activity_id', $courseData)) {
-            $activity->setParentActivityId($courseData['parent_activity_id']);
-        }
-    }
+		// allow week key updates only if we are not editing an entire recurring series
+		if (!$preserveWeekKey) {
+			$rawWeekKey = $courseData['week_key'] ?? null;
+			$activity->setWeekKey($rawWeekKey !== null ? (string)$rawWeekKey : null);
+		}
 
-    /**
-     * Get all activities that overlap with the requested time slot.
-     * @param string $userId
-     * @param array<string, mixed> $courseData
-     * @param ?string $targetWeekKey
-     * @param int[] $excludedIds
-     * @param bool $strictWeekCheck
-     * @return Activity[]
-     */
-    private function getOverlappingActivities(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = [], bool $strictWeekCheck = false): array {
-        // data validation (from frontend)
-        $day = trim((string)($courseData['day'] ?? ''));
-        $startTime = trim((string)($courseData['start_time'] ?? ''));
-        $endTime = trim((string)($courseData['end_time'] ?? ''));
+		// check if parent_activity_id was explicitly provided in the request payload
+		// this safely disconnects an activity from its recurring series without overwriting it if the frontend simply omitted the field
+		if (array_key_exists('parent_activity_id', $courseData)) {
+			$rawParentId = $courseData['parent_activity_id'];
+			$activity->setParentActivityId($rawParentId !== null ? (int)$rawParentId : null);
+		}
+	}
 
-        if ($day === '' || $startTime === '' || $endTime === '') {
-            return [];
-        }
+	/**
+	 * Get all activities that overlap with the requested time slot.
+	 * @param string $userId
+	 * @param array<string, mixed> $courseData
+	 * @param ?string $targetWeekKey
+	 * @param int[] $excludedIds
+	 * @param bool $strictWeekCheck
+	 * @return Activity[]
+	 */
+	private function getOverlappingActivities(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = [], bool $strictWeekCheck = false): array {
+		// data validation (from frontend)
+		$day = trim((string)($courseData['day'] ?? ''));
+		$startTime = trim((string)($courseData['start_time'] ?? ''));
+		$endTime = trim((string)($courseData['end_time'] ?? ''));
 
-        // converting the start and end times to minutes using the helper function timeToMinutes
-        $requestedStart = $this->timeToMinutes($startTime);
-        $requestedEnd = $this->timeToMinutes($endTime);
-        // if the times are not valid, return empty
-        if ($requestedStart === null || $requestedEnd === null || $requestedStart >= $requestedEnd) {
-            return [];
-        }
+		if ($day === '' || $startTime === '' || $endTime === '') {
+			return [];
+		}
 
-        $overlapping = [];
-        // iterating through the cached activities of the user
-        foreach ($this->getCachedActivities($userId) as $activity) {
-            $activityId = $activity->getId();
-            if ($activityId !== null && in_array($activityId, $excludedIds, true)) {
-                continue; // skip activities that are excluded from the overlap check (e.g. the activity being updated)
-            }
+		// converting the start and end times to minutes using the helper function timeToMinutes
+		$requestedStart = $this->timeToMinutes($startTime);
+		$requestedEnd = $this->timeToMinutes($endTime);
+		// if the times are not valid, return empty
+		if ($requestedStart === null || $requestedEnd === null || $requestedStart >= $requestedEnd) {
+			return [];
+		}
 
-            // check if the activity is on the same day
-            if ($activity->getDay() !== $day) {
-                continue; // move to the next activity if it is not on the same day
-            }
+		$overlapping = [];
+		// iterating through the cached activities of the user
+		foreach ($this->getCachedActivities($userId) as $activity) {
+			$activityId = $activity->getId();
+			if ($activityId > 0 && in_array($activityId, $excludedIds, true)) {
+				continue; // skip activities that are excluded from the overlap check (e.g. the activity being updated)
+			}
 
-            $activityWeekKey = $activity->getWeekKey();
-            if ($strictWeekCheck) {
-                // strict week check for assertNoTimeOverlap
-                if ($targetWeekKey !== null && $activityWeekKey !== null && trim((string)$activityWeekKey) !== $targetWeekKey) {
-                    continue;
-                }
-            } else {
-                // flexible week check for deleteOverlappingActivitiesForSlot
-                if (!$this->weekKeysOverlap($targetWeekKey, $activityWeekKey)) {
-                    continue;
-                }
-            }
+			// check if the activity is on the same day
+			if ($activity->getDay() !== $day) {
+				continue; // move to the next activity if it is not on the same day
+			}
 
-            // converting the start and end times to minutes using the helper function timeToMinutes
-            $existingStart = $this->timeToMinutes((string)$activity->getStartTime());
-            $existingEnd = $this->timeToMinutes((string)$activity->getEndTime());
-            // if the times are not valid, continue
-            if ($existingStart === null || $existingEnd === null) {
-                continue;
-            }
+			$activityWeekKey = $activity->getWeekKey();
+			if ($strictWeekCheck) {
+				// strict week check for assertNoTimeOverlap
+				if ($targetWeekKey !== null && $activityWeekKey !== null && trim((string)$activityWeekKey) !== $targetWeekKey) {
+					continue;
+				}
+			} else {
+				// flexible week check for deleteOverlappingActivitiesForSlot
+				if (!$this->weekKeysOverlap($targetWeekKey, $activityWeekKey)) {
+					continue;
+				}
+			}
 
-            // check for time overlap (if the start time of the requested activity is before the end time of the existing activity and the end time of the requested activity is after the start time of the existing activity)
-            if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
-                $overlapping[] = $activity;
-            }
-        }
+			// converting the start and end times to minutes using the helper function timeToMinutes
+			$existingStart = $this->timeToMinutes((string)$activity->getStartTime());
+			$existingEnd = $this->timeToMinutes((string)$activity->getEndTime());
+			// if the times are not valid, continue
+			if ($existingStart === null || $existingEnd === null) {
+				continue;
+			}
 
-        return $overlapping;
-    }
+			// check for time overlap (if the start time of the requested activity is before the end time of the existing activity and the end time of the requested activity is after the start time of the existing activity)
+			if ($requestedStart < $existingEnd && $requestedEnd > $existingStart) {
+				$overlapping[] = $activity;
+			}
+		}
 
-    /**
-     * Ensures the requested activity does not overlap with another saved activity for the same user.
-     * @param string $userId - id of the user
-     * @param array<string, mixed> $courseData - activity as array (parsed json object)
-     * @param int[] $excludedIds - array of activity ids to exclude from the overlap check (this is done for editing an activity so that it isn't found that it overlaps with itself for example)
-     */
-    private function assertNoTimeOverlap(string $userId, array $courseData, array $excludedIds = []): void { 
-        $weekKey = isset($courseData['week_key']) && $courseData['week_key'] !== null
-            ? trim((string)$courseData['week_key'])
-            : null;
+		return $overlapping;
+	}
 
-        $overlapping = $this->getOverlappingActivities($userId, $courseData, $weekKey, $excludedIds, true);
-        if (!empty($overlapping)) {
-            throw new \InvalidArgumentException('Another activity already exists in the same time slot.'); //throw an exception if the activity overlaps with another activity
-        }
-    }
+	/**
+	 * Ensures the requested activity does not overlap with another saved activity for the same user.
+	 * @param string $userId - id of the user
+	 * @param array<string, mixed> $courseData - activity as array (parsed json object)
+	 * @param int[] $excludedIds - array of activity ids to exclude from the overlap check (this is done for editing an activity so that it isn't found that it overlaps with itself for example)
+	 */
+	private function assertNoTimeOverlap(string $userId, array $courseData, array $excludedIds = []): void {
+		$weekKey = isset($courseData['week_key']) && $courseData['week_key'] !== null
+			? trim((string)$courseData['week_key'])
+			: null;
 
-    /**
-     * Convert a time string in HH:MM format to minutes since midnight.
-     * @param string $time - time in HH:MM format
-     * @return int|null - minutes since midnight or null if the time is invalid
-     */
-    private function timeToMinutes(string $time): ?int {
-        // regular expression to match the time format HH:MM
-        if (!preg_match('/^(\d{1,2}):(\d{2})$/', trim($time), $matches)) {
-            return null; // return null if the time format is invalid
-        }
+		$overlapping = $this->getOverlappingActivities($userId, $courseData, $weekKey, $excludedIds, true);
+		if (!empty($overlapping)) {
+			throw new \InvalidArgumentException('Another activity already exists in the same time slot.'); //throw an exception if the activity overlaps with another activity
+		}
+	}
 
-        // convert hours and minutes to total minutes and return
-        return ((int)$matches[1] * 60) + (int)$matches[2];
-    }
+	/**
+	 * Convert a time string in HH:MM format to minutes since midnight.
+	 * @param string $time - time in HH:MM format
+	 * @return int|null - minutes since midnight or null if the time is invalid
+	 */
+	private function timeToMinutes(string $time): ?int {
+		// regular expression to match the time format HH:MM
+		if (!preg_match('/^(\d{1,2}):(\d{2})$/', trim($time), $matches)) {
+			return null; // return null if the time format is invalid
+		}
 
-    /**
-     * Delete activities that overlap with the target slot for the given week.
-     * @param string $userId - id of the user
-     * @param array<string, mixed> $courseData - activity as array (parsed json object)
-     * @param ?string $targetWeekKey - week key of the activity
-     * @param int[] $excludedIds - array of activity ids to exclude from the overlap check (this is done for editing an activity so that it isn't found that it overlaps with itself for example)
-     */
-    private function deleteOverlappingActivitiesForSlot(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = []): void {
-        $overlapping = $this->getOverlappingActivities($userId, $courseData, $targetWeekKey, $excludedIds, false);
-        
-        // iterate through the overlapping activities and delete them
-        foreach ($overlapping as $activity) {
-            $this->mapper->delete($activity);
-            $this->removeFromUserCache($userId, $activity->getId());
-        }
-    }
+		// convert hours and minutes to total minutes and return
+		return ((int)$matches[1] * 60) + (int)$matches[2];
+	}
 
-    /** 
-     * Check if two week keys overlap.
-     * @param ?string $leftWeekKey - left week key
-     * @param ?string $rightWeekKey - right week key
-     * @return bool - true if the week keys overlap, false otherwise
-     */
-    private function weekKeysOverlap(?string $leftWeekKey, ?string $rightWeekKey): bool {
-        if ($leftWeekKey === null || trim($leftWeekKey) === '' || $rightWeekKey === null || trim($rightWeekKey) === '') {
-            return true;
-        }
+	/**
+	 * Delete activities that overlap with the target slot for the given week.
+	 * @param string $userId - id of the user
+	 * @param array<string, mixed> $courseData - activity as array (parsed json object)
+	 * @param ?string $targetWeekKey - week key of the activity
+	 * @param int[] $excludedIds - array of activity ids to exclude from the overlap check (this is done for editing an activity so that it isn't found that it overlaps with itself for example)
+	 */
+	private function deleteOverlappingActivitiesForSlot(string $userId, array $courseData, ?string $targetWeekKey, array $excludedIds = []): void {
+		$overlapping = $this->getOverlappingActivities($userId, $courseData, $targetWeekKey, $excludedIds, false);
 
-        return trim($leftWeekKey) === trim($rightWeekKey);
-    }
+		// iterate through the overlapping activities and delete them
+		foreach ($overlapping as $activity) {
+			$this->mapper->delete($activity);
+			$this->removeFromUserCache($userId, $activity->getId());
+		}
+	}
 
-    /** Deletion of a single activity.
-     * Verifies if the activity with the given id belongs to the user and then deletes it. If the activity is not found or does not belong to the user, an exception is thrown.
-     * @param int $id
-     * @param string $userId
-     * @param string $scope
-     */
-    public function deleteActivity(int $id, string $userId, string $scope = 'current'): void {
-        try {
-            $activityId = (int)$id;
-            $activity = $this->findActivityForUserById($userId, $activityId);
-            if ($activity) {
-                // if the scope is 'all' (for recurring activities), find all activities in the series
-                if ($scope === 'all') {
-                    $matchingActivities = $this->findMatchingActivitiesForUser($userId, $activity);
-                    foreach ($matchingActivities as $matchingActivity) {
-                        $this->mapper->delete($matchingActivity);
-                        $this->removeFromUserCache($userId, $matchingActivity->getId());
-                    }
-                // else delete only the specific activity (if scope is 'current') 
-                } else {
-                    $this->mapper->delete($activity);
-                    $this->removeFromUserCache($userId, $activity->getId());
-                }
-            } else {
-                // throw an exception if the activity is not found
-                throw new Exception("Activity not found for deletion!");
-            }
-        } catch (Exception $e) {
-            // throw an exception if there is an error while deleting the activity
-            throw new Exception("Error occurred while deleting activity: " . $e->getMessage() . "!");
-        }
-    }
+	/**
+	 * Check if two week keys overlap.
+	 * @param ?string $leftWeekKey - left week key
+	 * @param ?string $rightWeekKey - right week key
+	 * @return bool - true if the week keys overlap, false otherwise
+	 */
+	private function weekKeysOverlap(?string $leftWeekKey, ?string $rightWeekKey): bool {
+		if ($leftWeekKey === null || trim($leftWeekKey) === '' || $rightWeekKey === null || trim($rightWeekKey) === '') {
+			return true;
+		}
 
-    /**
-     * Delete all activities for a given user. This is used when user wants to delete all their activities at once from the frontend (the "Reset" button in the calendar, for ex.).
-     * @param string $userId
-     * @return void
-     */
-    public function deleteAllActivitiesForUser(string $userId): void {
-        try {
-            // delete all activities for the given user
-            $this->mapper->deleteForUser($userId);
-            // clear the user's cache
-            $this->clearUserCache($userId);
-        } catch (Exception $e) {
-            // throw an exception if there is an error while deleting all activities
-            throw new Exception("Error occurred while deleting all activities: " . $e->getMessage() . "!");
-        }
-    }
+		return trim($leftWeekKey) === trim($rightWeekKey);
+	}
 
-    /**
-     * Find a specific activity for a user by its id. 
-     * This is used, for example, in the saveActivity method to check if we need to create a new activity or update an existing one.
-     * @param string $userId
-     * @param int $id
-     * @return Activity|null
-     */
-    private function findActivityForUserById(string $userId, int $id): ?Activity {
-        if (array_key_exists($userId, $this->activityCache)) {
-            foreach ($this->activityCache[$userId] as $activity) {
-                if ($activity->getId() === $id) {
-                    return $activity;
-                }
-            }
-            return null;
-        }
-        return $this->mapper->findByIdAndUser($id, $userId);
-    }
+	/** Deletion of a single activity.
+	 * Verifies if the activity with the given id belongs to the user and then deletes it. If the activity is not found or does not belong to the user, an exception is thrown.
+	 * @param int $id
+	 * @param string $userId
+	 * @param string $scope
+	 */
+	public function deleteActivity(int $id, string $userId, string $scope = 'current'): void {
+		try {
+			$activityId = $id;
+			$activity = $this->findActivityForUserById($userId, $activityId);
+			if ($activity) {
+				// if the scope is 'all' (for recurring activities), find all activities in the series
+				if ($scope === 'all') {
+					$matchingActivities = $this->findMatchingActivitiesForUser($userId, $activity);
+					foreach ($matchingActivities as $matchingActivity) {
+						$this->mapper->delete($matchingActivity);
+						$this->removeFromUserCache($userId, $matchingActivity->getId());
+					}
+					// else delete only the specific activity (if scope is 'current')
+				} else {
+					$this->mapper->delete($activity);
+					$this->removeFromUserCache($userId, $activity->getId());
+				}
+			} else {
+				// throw an exception if the activity is not found
+				throw new Exception('Activity not found for deletion!');
+			}
+		} catch (Exception $e) {
+			// throw an exception if there is an error while deleting the activity
+			throw new Exception('Error occurred while deleting activity: ' . $e->getMessage() . '!');
+		}
+	}
 
-    /**
-     * Find all activities for a user belonging to the same recurring series.
-     * Standalone or decoupled activities (parent_activity_id === null) only match themselves.
-     * @param string $userId - The id of the user.
-     * @param Activity $referenceActivity - The activity to compare against.
-     * @return Activity[] - An array of activities that belong to the same series.
-     */
-    private function findMatchingActivitiesForUser(string $userId, Activity $referenceActivity): array {
-        $refParentId = $referenceActivity->getParentActivityId();
-        if ($refParentId === null) {
-            return [$referenceActivity];
-        }
+	/**
+	 * Delete all activities for a given user. This is used when user wants to delete all their activities at once from the frontend (the "Reset" button in the calendar, for ex.).
+	 * @param string $userId
+	 * @return void
+	 */
+	public function deleteAllActivitiesForUser(string $userId): void {
+		try {
+			// delete all activities for the given user
+			$this->mapper->deleteForUser($userId);
+			// clear the user's cache
+			$this->clearUserCache($userId);
+		} catch (Exception $e) {
+			// throw an exception if there is an error while deleting all activities
+			throw new Exception('Error occurred while deleting all activities: ' . $e->getMessage() . '!');
+		}
+	}
 
-        $activities = $this->getCachedActivities($userId);
-        $matchingActivities = [];
+	/**
+	 * Find a specific activity for a user by its id.
+	 * This is used, for example, in the saveActivity method to check if we need to create a new activity or update an existing one.
+	 * @param string $userId
+	 * @param int $id
+	 * @return Activity|null
+	 */
+	private function findActivityForUserById(string $userId, int $id): ?Activity {
+		if (array_key_exists($userId, $this->activityCache)) {
+			foreach ($this->activityCache[$userId] as $activity) {
+				if ($activity->getId() === $id) {
+					return $activity;
+				}
+			}
+			return null;
+		}
+		return $this->mapper->findByIdAndUser($id, $userId);
+	}
 
-        foreach ($activities as $activity) {
-            if ($activity->getParentActivityId() === $refParentId) {
-                $matchingActivities[] = $activity;
-            }
-        }
+	/**
+	 * Find all activities for a user belonging to the same recurring series.
+	 * Standalone or decoupled activities (parent_activity_id === null) only match themselves.
+	 * @param string $userId - The id of the user.
+	 * @param Activity $referenceActivity - The activity to compare against.
+	 * @return Activity[] - An array of activities that belong to the same series.
+	 */
+	private function findMatchingActivitiesForUser(string $userId, Activity $referenceActivity): array {
+		$refParentId = $referenceActivity->getParentActivityId();
+		if ($refParentId === null) {
+			return [$referenceActivity];
+		}
 
-        return $matchingActivities;
-    }
+		$activities = $this->getCachedActivities($userId);
+		$matchingActivities = [];
+
+		foreach ($activities as $activity) {
+			if ($activity->getParentActivityId() === $refParentId) {
+				$matchingActivities[] = $activity;
+			}
+		}
+
+		return $matchingActivities;
+	}
 
 }

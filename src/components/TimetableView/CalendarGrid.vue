@@ -273,10 +273,9 @@ function onDrop(event: DragEvent, dayKey: string, time: string): void {
 	width: 100%;
 	overflow-y: auto;
 	overflow-x: hidden;
-	word-break: break-word;
+	overflow-wrap: break-word;
 	position: relative;
 	white-space: normal;
-	overflow-wrap: break-word;
 	user-select: none;
 }
 
@@ -289,7 +288,7 @@ function onDrop(event: DragEvent, dayKey: string, time: string): void {
 .deleteBtn {
 	position: absolute;
 	top: 4px;
-	right: 4px;
+	inset-inline-end: 4px;
 	cursor: pointer;
 	font-size: 12px;
 	font-weight: bold;
@@ -323,7 +322,7 @@ function onDrop(event: DragEvent, dayKey: string, time: string): void {
 .resizeHandle {
 	position: absolute;
 	bottom: 0;
-	left: 0;
+	inset-inline-start: 0;
 	width: 100%;
 	height: 8px;
 	cursor: ns-resize;
@@ -341,7 +340,7 @@ function onDrop(event: DragEvent, dayKey: string, time: string): void {
 .resizeHandleTop {
 	position: absolute;
 	top: 0;
-	left: 0;
+	inset-inline-start: 0;
 	width: 100%;
 	height: 8px;
 	cursor: ns-resize;

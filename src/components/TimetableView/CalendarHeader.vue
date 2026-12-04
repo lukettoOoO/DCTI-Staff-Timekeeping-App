@@ -271,7 +271,7 @@ defineEmits([
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 4px;
-	margin-left: auto;
+	margin-inline-start: auto;
 	padding: 0;
 	color: var(--color-main-text, #333);
 	flex-shrink: 0;

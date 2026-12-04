@@ -90,7 +90,9 @@ onBeforeUnmount(() => {
 /* semi-transparent dark background overlay */
 .modalOverlay {
 	position: fixed;
-	top: 0; left: 0; right: 0; bottom: 0;
+	top: 0;
+	bottom: 0;
+	inset-inline: 0;
 	background: rgba(0, 0, 0, 0.5);
 	display: flex;
 	justify-content: center;
@@ -125,7 +127,7 @@ onBeforeUnmount(() => {
 .examplesList {
 	font-size: 13px;
 	line-height: 1.5;
-	padding-left: 20px;
+	padding-inline-start: 20px;
 	color: var(--color-text-maxcontrast, #555);
 }
 </style>

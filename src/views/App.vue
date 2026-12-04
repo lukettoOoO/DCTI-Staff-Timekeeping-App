@@ -234,16 +234,16 @@ body.dcti-hide-sidebar .app-navigation {
 
 /* override nextcloud main content area to take full screen width when sidebar is hidden */
 body.dcti-hide-sidebar .app-content {
-	margin-left: 0 !important;
+	margin-inline-start: 0 !important;
 	width: 100% !important;
-	transition: margin-left 0.3s ease;
+	transition: margin-inline-start 0.3s ease;
 }
 
 /* absolute positioned floating toggle button to bring sidebar back on screen */
 .custom-toggle-btn {
 	position: absolute;
 	top: 16px;
-	left: 16px;
+	inset-inline-start: 16px;
 	z-index: 1000;
 	background-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element-text, #ffffff);

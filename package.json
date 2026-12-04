@@ -1,30 +1,28 @@
 {
   "name": "dctistafftimekeepingapp",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "build": "vite build",
     "dev": "vite --mode development build",
     "lint": "eslint src",
-    "stylelint": "stylelint src/**/*.vue src/**/*.scss src/**/*.css",
+    "stylelint": "stylelint \"src/**/*.vue\" \"src/**/*.scss\" \"src/**/*.css\" --allow-empty-input",
     "watch": "vite --mode development build --watch"
   },
   "browserslist": [
     "extends @nextcloud/browserslist-config"
   ],
   "dependencies": {
+    "@nextcloud/auth": "^2.5.3",
     "@nextcloud/axios": "^2.5.2",
     "@nextcloud/dialogs": "^7.3.0",
     "@nextcloud/initial-state": "^3.0.0",
     "@nextcloud/l10n": "^3.4.1",
     "@nextcloud/router": "^3.1.0",
     "@nextcloud/vue": "^9.3.1",
-    "@nextcloud/vue-richtext": "^2.1.0-beta.6",
     "vue": "^3.5.25",
-    "vue-click-outside": "^1.1.0",
-    "vue-material-design-icons": "^5.3.1",
-    "xlsx": "^0.18.5"
+    "vue-material-design-icons": "^5.3.1"
   },
   "devDependencies": {
     "@nextcloud/browserslist-config": "^3.1.2",
@@ -36,7 +34,7 @@
     "vite": "^7.2.7"
   },
   "engines": {
-    "node": "^24.0.0",
-    "npm": "^11.3.0"
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
   }
 }
