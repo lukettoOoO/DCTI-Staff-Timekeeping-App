@@ -1,39 +1,74 @@
+import {
+	showSuccess,
+	showError,
+	showWarning,
+	showInfo,
+	showConfirmation,
+	type IDialogSeverity,
+} from '@nextcloud/dialogs'
+
 /**
- * shows a temporary toast message at the bottom right of the screen
- * @param message
+ * Shows a Nextcloud native toast message (defaults to success styling).
+ * @param message - The text message to display in the toast notification.
  */
 export function showToast(message: string): void {
-	// create the toast element through dom manipulation
-	const toast = document.createElement('div')
-	toast.textContent = message
+	showSuccess(message)
+}
 
-	// style the toast element
-	toast.style.position = 'fixed'
-	toast.style.bottom = '20px'
-	toast.style.right = '20px'
-	toast.style.background = '#333'
-	toast.style.color = 'white'
-	toast.style.padding = '12px 18px'
-	toast.style.borderRadius = '10px'
-	toast.style.boxShadow = '0 4px 12px rgba(0,0,0,0.2)'
-	toast.style.zIndex = '9999'
-	toast.style.fontSize = '14px'
-	toast.style.opacity = '0'
-	toast.style.transition = 'opacity 0.3s ease'
+/**
+ * Shows a Nextcloud native success toast notification.
+ * @param message - The success message to display.
+ */
+export function showSuccessToast(message: string): void {
+	showSuccess(message)
+}
 
-	// append the toast to the dom
-	document.body.appendChild(toast)
+/**
+ * Shows a Nextcloud native error toast notification.
+ * @param message - The error message to display.
+ */
+export function showErrorToast(message: string): void {
+	showError(message)
+}
 
-	// start fade in animation
-	setTimeout(() => {
-		toast.style.opacity = '1'
-	}, 10)
+/**
+ * Shows a Nextcloud native warning toast notification.
+ * @param message - The warning message to display.
+ */
+export function showWarningToast(message: string): void {
+	showWarning(message)
+}
 
-	// start fade out animation and remove after 3 seconds
-	setTimeout(() => {
-		toast.style.opacity = '0'
-		setTimeout(() => {
-			toast.remove()
-		}, 300)
-	}, 3000)
+/**
+ * Shows a Nextcloud native info toast notification.
+ * @param message - The informational message to display.
+ */
+export function showInfoToast(message: string): void {
+	showInfo(message)
+}
+
+/**
+ * Opens a Nextcloud native confirmation dialog and resolves to true when confirmed.
+ * @param options - Configuration options for the confirmation dialog.
+ * @param options.title - Dialog heading/title.
+ * @param options.message - Main confirmation body text.
+ * @param options.confirmLabel - Optional custom label for the confirm button.
+ * @param options.cancelLabel - Optional custom label for the cancel button.
+ * @param options.severity - Optional Nextcloud dialog severity ('info' | 'warning' | 'error').
+ * @return True if confirmed, false if rejected or closed.
+ */
+export async function confirmAction(options: {
+	title: string
+	message: string
+	confirmLabel?: string
+	cancelLabel?: string
+	severity?: IDialogSeverity
+}): Promise<boolean> {
+	return showConfirmation({
+		name: options.title,
+		text: options.message,
+		labelConfirm: options.confirmLabel ?? 'Confirm',
+		labelReject: options.cancelLabel ?? 'Cancel',
+		severity: options.severity ?? 'warning',
+	})
 }

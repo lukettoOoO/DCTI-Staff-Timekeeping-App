@@ -4,20 +4,21 @@
  */
 import { ref } from 'vue'
 import type { Course } from '../utils/activityUtils'
+import { showWarningToast } from '../utils/toastUtils'
 
 // options for useActivityInteraction composable
 interface UseActivityInteractionOptions {
-    checkOverlap: (day: string, startHour: number, endHour: number, excludeCourse: Course | null) => boolean
-    triggerEditScope: (course: Course) => void
+	checkOverlap: (day: string, startHour: number, endHour: number, excludeCourse: Course | null) => boolean
+	triggerEditScope: (course: Course) => void
 }
 
 /**
  * This composable handles the dragging, dropping, and resizing logic for activity cards on the calendar.
  * It also handles the click event on the calendar grid to open the edit modal for an activity.
  *
- * @param options - An object containing the callback functions for overlap checking and scope selection.
- * @param options.checkOverlap
- * @param options.triggerEditScope
+ * @param options - Interaction callbacks for overlap validation and scope prompt trigger.
+ * @param options.checkOverlap - Callback that checks whether a day/time interval overlaps existing activities.
+ * @param options.triggerEditScope - Callback that opens the edit scope prompt after drag/resize completes.
  * @return An object containing the reactive states and event handlers for activity interaction.
  */
 export function useActivityInteraction({ checkOverlap, triggerEditScope }: UseActivityInteractionOptions) {
@@ -47,11 +48,11 @@ export function useActivityInteraction({ checkOverlap, triggerEditScope }: UseAc
 	/**
 	 * Handler for the drop event on a calendar cell.
 	 *
-	 * @param event - The drop event.
+	 * @param _event - The drop event.
 	 * @param newDay - The key of the day where the activity is dropped.
 	 * @param newTime - The time where the activity is dropped.
 	 */
-	async function onDrop(event: DragEvent, newDay: string, newTime: string) {
+	async function onDrop(_event: DragEvent, newDay: string, newTime: string) {
 		if (!draggedCourse.value) {
 			return // return if there is no dragged activity
 		}
@@ -61,7 +62,7 @@ export function useActivityInteraction({ checkOverlap, triggerEditScope }: UseAc
 		let duration = course.duration_hours || 1 // get the duration of the activity
 		let endHourNum = startHourNum + duration // calculate the end hour of the activity
 
-		// make sure the activity is not dragged of the grid
+		// make sure the activity is not dragged off the grid
 		if (endHourNum > 22) {
 			endHourNum = 22
 			duration = endHourNum - startHourNum
@@ -69,7 +70,7 @@ export function useActivityInteraction({ checkOverlap, triggerEditScope }: UseAc
 
 		// check for overlaps with other activities
 		if (checkOverlap(newDay, startHourNum, endHourNum, course)) {
-			alert('Cannot move here. The activity overlaps with an existing one.')
+			showWarningToast('Cannot move here: the activity overlaps with an existing one.')
 			draggedCourse.value = null
 			return
 		}
@@ -187,8 +188,7 @@ export function useActivityInteraction({ checkOverlap, triggerEditScope }: UseAc
 
 	/**
 	 * Handler for the end of a resize operation.
-	 * Clears the resizing activity and the hovered cell.
-	 * @param event - The mouse up event.
+	 * Finalizes end_time, cleans up window listeners, and triggers the edit scope modal.
 	 */
 	async function onMouseUp() {
 		if (!resizingCourse.value) return

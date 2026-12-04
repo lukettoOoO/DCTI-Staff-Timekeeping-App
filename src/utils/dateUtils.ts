@@ -79,6 +79,31 @@ export function getWeeksForMonth(year: number, month: number) {
 }
 
 /**
+ * Returns the 0-based week index within the given month/year that contains targetDate.
+ * @param year - The year.
+ * @param month - The month (0-11).
+ * @param targetDate - The target calendar date.
+ * @return The 0-based week index, or 0 if not found in the given month.
+ */
+export function getWeekIndexForDate(year: number, month: number, targetDate: Date): number {
+	const normalizedTarget = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate())
+	const targetTime = normalizedTarget.getTime()
+	const weeks = getWeeksForMonth(year, month)
+
+	for (let i = 0; i < weeks.length; i++) {
+		const week = weeks[i]
+		if (!week) continue
+		const startTime = new Date(week.start.getFullYear(), week.start.getMonth(), week.start.getDate()).getTime()
+		const endTime = new Date(week.end.getFullYear(), week.end.getMonth(), week.end.getDate()).getTime()
+		if (targetTime >= startTime && targetTime <= endTime) {
+			return i
+		}
+	}
+
+	return 0
+}
+
+/**
  * Returns the week key for a given year, month, and week index.
  * @param year - The year.
  * @param month - The month (0-11).
@@ -161,18 +186,20 @@ function getCatholicEasterDate(year: number): Date {
 }
 
 /**
- * Checks if a given date is a holiday.
- * Fixed holidays are hardcoded in the function.
+ * Checks if a given date is a public holiday.
+ * By default checks fixed Romanian holidays and Orthodox Easter/Pentecost holidays.
+ * Catholic Easter/Pentecost holidays are included only when includeCatholicEaster is true.
  * @param date - The date to check.
+ * @param includeCatholicEaster - Whether to include Catholic Easter and Pentecost holidays (default: false).
  * @return True if the date is a holiday, false otherwise.
  */
-export function isHoliday(date: Date): boolean {
+export function isHoliday(date: Date, includeCatholicEaster: boolean = false): boolean {
 	const month = date.getMonth() + 1 // months are 0-indexed, so add 1 to get the correct month
 	const day = date.getDate() // days are 1-indexed
 	const fixedHolidays = [
 		'1-1', '1-2', '1-6', '1-7', '1-24', '5-1', '6-1',
 		'8-15', '11-30', '12-1', '12-25', '12-26',
-	] // hardcoded holidays
+	] // hardcoded fixed Romanian public holidays
 	if (fixedHolidays.includes(`${month}-${day}`)) {
 		return true
 	}
@@ -203,7 +230,7 @@ export function isHoliday(date: Date): boolean {
 	}
 
 	if (checkEasterHolidays(getOrthodoxEasterDate(year))) { return true }
-	if (checkEasterHolidays(getCatholicEasterDate(year))) { return true }
+	if (includeCatholicEaster && checkEasterHolidays(getCatholicEasterDate(year))) { return true }
 
 	return false
 }
@@ -216,13 +243,76 @@ export function isHoliday(date: Date): boolean {
  * @param month - The month (0-11).
  * @param weekIndex - The week index.
  * @param dayName - The name of the day.
+ * @param includeCatholicEaster - Whether to treat Catholic Easter/Pentecost as public holidays.
  * @return True if the date is a valid target day, false otherwise.
  */
-export function isValidTargetDay(year: number, month: number, weekIndex: number, dayName: string): boolean {
+export function isValidTargetDay(
+	year: number,
+	month: number,
+	weekIndex: number,
+	dayName: string,
+	includeCatholicEaster: boolean = false,
+): boolean {
 	const weeks = getWeeksForMonth(year, month) // get the weeks for the given year and month
 	const week = weeks[weekIndex] // get the week for the given week index
 	if (!week) { return false } // if the week is not found in the array of weeks for the current month, return false
 	const dayIndex = daysOfWeek.indexOf(dayName) // get the index of the day in the daysOfWeek array
 	const date = addDays(week.start, dayIndex) // add the index of the day to the start of the week
-	return date.getMonth() === month && !isHoliday(date) // return true if the date is in the current month and is not a holiday
+	return date.getMonth() === month && !isHoliday(date, includeCatholicEaster) // return true if the date is in the current month and is not a holiday
+}
+
+/**
+ * Parses an HTML date input string ("YYYY-MM-DD") into a local Date at midnight.
+ * @param dateStr - The ISO date string to parse.
+ * @return Local Date instance or null if invalid.
+ */
+export function parseIsoDateLocal(dateStr: string): Date | null {
+	const trimmed = dateStr.trim()
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+	if (!match) {
+		return null
+	}
+
+	const year = Number.parseInt(match[1] ?? '', 10)
+	const month = Number.parseInt(match[2] ?? '', 10)
+	const day = Number.parseInt(match[3] ?? '', 10)
+
+	const parsed = new Date(year, month - 1, day)
+	if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+		return null
+	}
+	parsed.setHours(0, 0, 0, 0)
+	return parsed
+}
+
+/**
+ * Counts working days (Monday-Friday excluding public holidays) between startDateStr and endDateStr inclusive.
+ * Mirrors backend DocumentDataService::getWorkingDays().
+ * @param startDateStr - Start date in "YYYY-MM-DD" format.
+ * @param endDateStr - End date in "YYYY-MM-DD" format.
+ * @param includeCatholicEaster - Whether Catholic Easter/Pentecost are excluded as holidays.
+ * @return Number of working days, or null if dates are invalid or start > end.
+ */
+export function getWorkingDaysCount(
+	startDateStr: string,
+	endDateStr: string,
+	includeCatholicEaster: boolean = false,
+): number | null {
+	const start = parseIsoDateLocal(startDateStr)
+	const end = parseIsoDateLocal(endDateStr)
+	if (!start || !end || start.getTime() > end.getTime()) {
+		return null
+	}
+
+	let workingDays = 0
+	const cursor = new Date(start)
+	while (cursor.getTime() <= end.getTime()) {
+		const dow = cursor.getDay() // 0 = Sun, 1..5 = Mon..Fri, 6 = Sat
+		if (dow >= 1 && dow <= 5 && !isHoliday(cursor, includeCatholicEaster)) {
+			workingDays++
+		}
+		cursor.setDate(cursor.getDate() + 1)
+	}
+
+	return workingDays
 }

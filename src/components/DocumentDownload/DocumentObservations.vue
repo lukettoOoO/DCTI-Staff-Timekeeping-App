@@ -1,13 +1,12 @@
 <!--
 This is the DocumentObservations component. It is used to manage custom observations for the document.
 -->
-
 <script setup lang="ts">
 import { computed } from 'vue'
 
 // props received from the parent view component
 const props = defineProps<{
-    observations: string[] // list of custom observations
+	observations: string[] // list of custom observations
 }>()
 
 // emits for two-way bindings (v-model)
@@ -19,21 +18,30 @@ const internalObservations = computed({
 	set: (val) => emit('update:observations', val),
 })
 
-// adds a new empty observation string to the array
-function addObservation() {
+/**
+ * Adds a new empty observation string to the list.
+ */
+function addObservation(): void {
 	const updated = [...internalObservations.value, '']
 	internalObservations.value = updated
 }
 
-// removes an observation at a given index from the array
-function removeObservation(index: number) {
+/**
+ * Removes the observation at the specified index.
+ * @param index - Index of the observation to remove.
+ */
+function removeObservation(index: number): void {
 	const updated = [...internalObservations.value]
 	updated.splice(index, 1)
 	internalObservations.value = updated
 }
 
-// updates the value of an observation at a given index
-function updateObservation(index: number, event: Event) {
+/**
+ * Updates the observation value at the given index.
+ * @param index - Observation row index.
+ * @param event - DOM input event from the text field.
+ */
+function updateObservation(index: number, event: Event): void {
 	const target = event.target as HTMLInputElement
 	const updated = [...internalObservations.value]
 	updated[index] = target.value
@@ -49,12 +57,12 @@ function updateObservation(index: number, event: Event) {
 			Custom observations
 		</h3>
 		<!-- helper explanation -->
-		<p style="color: #a1a1a1; font-size: 13px; margin-bottom: 16px;">
+		<p :class="$style.helperText">
 			Add any custom observations you want to appear at the bottom of the annex (e.g., details about delegations).
 		</p>
 
 		<!-- loop through each custom observation -->
-		<div v-for="(obs, index) in internalObservations" :key="index" :class="$style.observationItem">
+		<div v-for="(_obs, index) in internalObservations" :key="index" :class="$style.observationItem">
 			<!-- input field for the observation content -->
 			<input
 				type="text"
@@ -62,44 +70,60 @@ function updateObservation(index: number, event: Event) {
 				placeholder="Write observation here..."
 				@input="updateObservation(index, $event)">
 			<!-- delete button for the current observation -->
-			<button class="button error" title="Delete row" @click="removeObservation(index)">
+			<button
+				type="button"
+				class="button error"
+				title="Delete row"
+				@click="removeObservation(index)">
 				✖
 			</button>
 		</div>
 
 		<!-- button to add a new observation -->
-		<button class="button" style="margin-top: 8px;" @click="addObservation">
+		<button
+			type="button"
+			class="button"
+			style="margin-top: 8px;"
+			@click="addObservation">
 			&plus; Add Observation
 		</button>
 	</div>
 </template>
 
 <style module>
-/* wrapper style for the custom observations section card */
+/* wrapper style for the custom observations section card (theme-adaptive Light & Dark) */
 .observationsSection {
-    background-color: var(--color-background-dark, #27272e);
-    border: 1px solid var(--color-border, #ccc);
-    border-radius: var(--border-radius-large, 8px);
-    padding: 24px;
-    margin-bottom: 24px;
+	background-color: var(--color-background-dark, #f5f5f5);
+	border: 1px solid var(--color-border, #ccc);
+	border-radius: var(--border-radius-large, 8px);
+	padding: 24px;
+	margin-bottom: 24px;
+	color: var(--color-main-text, #222);
+}
+
+/* helper text styling */
+.helperText {
+	color: var(--color-text-maxcontrast, #555);
+	font-size: 13px;
+	margin-bottom: 16px;
 }
 
 /* flex container for the input and the delete button */
 .observationItem {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 12px;
-    align-items: center;
+	display: flex;
+	gap: 8px;
+	margin-bottom: 12px;
+	align-items: center;
 }
 
 /* styling for the text input field */
 .observationItem input {
-    flex: 1;
-    padding: 10px;
-    border-radius: 4px;
-    border: 1px solid var(--color-border, #444);
-    background: var(--color-main-background, #181822);
-    color: var(--color-main-text, #fff);
-    font-size: 14px;
+	flex: 1;
+	padding: 10px;
+	border-radius: 4px;
+	border: 1px solid var(--color-border, #ccc);
+	background: var(--color-main-background, #ffffff);
+	color: var(--color-main-text, #222222);
+	font-size: 14px;
 }
 </style>

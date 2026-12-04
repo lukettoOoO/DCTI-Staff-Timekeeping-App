@@ -37,17 +37,19 @@ Logging your activities and generating official documents is a simple 3-step pro
 1. Navigate to the **Import Timetable** tab (`Timetable file upload` in the sidebar).
 2. Click **See ideal timetable format** if you need to review the expected Excel structure, or **See how to download the timetable** for step-by-step instructions on downloading the official file from UPT SharePoint.
 3. Drag and drop or browse to upload your official `.xlsx` timetable file.
-4. The system parses the file and automatically identifies the courses associated with your **Nextcloud** account's name.
+4. The system parses the file and automatically identifies the courses associated with your **Nextcloud** account's display name (`claimed` courses are highlighted across the entire row).
 5. In the interactive table below, review the courses:
-   * **Claim**: Assign any additional courses to yourself.
-   * **Edit/Delete**: Manually adjust hours, locations, or names.
+   * **Filter by Staff or Search**: Use the staff dropdown filter, the *Show only my courses* toggle, or the keyword search bar to quickly locate entries.
+   * **Claim / Unclaim**: Assign additional courses to yourself or release wrongly claimed ones (`original_staff` is preserved so unclaiming restores the original instructor).
+   * **Edit / Delete**: Manually adjust hours, locations, or names.
    * **Add Course**: Insert custom hours directly.
-6. When done, click **Next: Timetable View**.
+6. When done, click **Next: Timetable View** (the button displays the count of currently claimed activities).
 
 ### 2. Manage the Calendar
-1. You will be redirected to the **Calendar view** showing the current week.
-2. The extracted timetable is automatically imported into your calendar and populated across the relevant weeks.
+1. You will be redirected to the **Calendar view** showing your active period (your selected month/year persists across tab switches).
+2. The extracted claimed timetable entries are automatically imported into your calendar and populated across the relevant weeks.
 3. **Interactive Adjustments**:
+   * **Navigation & Hours Summary**: Use the **Month**/**Year**/**Week** selectors, **Prev week** / **Next week** (continuous across month and year boundaries), **Today** shortcut button, and live **Week / Month hours** pills (`worked / normed h`) in the compact period bar.
    * **Drag-and-Drop**: Drag any activity card to move it to a different day or time slot.
    * **Resize**: Hover over the top or bottom of a card and drag the handles to expand or shrink the duration (computes in 1-hour increments).
    * **Edit Scope**: Moving, resizing, or deleting a card triggers the scope modal. Choose **Apply to current week only** (decouples this instance) or **Apply to all weeks** (updates the recurring series across 6 consecutive months starting from the selected calendar month).
@@ -56,11 +58,12 @@ Logging your activities and generating official documents is a simple 3-step pro
 
 ### 3. Customize & Download Documents
 1. Click **Next: Generate Documents** in the calendar header or select the **Document download** tab.
-2. Pre-fill your document metadata, if needed:
+2. Pre-fill your document metadata, if needed (preferences such as document name, academic rank, CRT number, Catholic holiday toggle, leave periods, and observations are saved per account in browser `localStorage`):
    * **Name on Document** and **Nr. Crt.**
    * **Academic Rank** (select a predefined degree or write a custom one under *Other*).
    * **Month** and **Year** (defaults to the currently selected calendar date).
-3. **Leave Periods**: Add dates for your vacation or sick leaves. These intervals populate the `Concedii Cd` summary table (with automatic working-day calculation) on the `Zile_libere+CO` sheet of the generated Monthly Timesheet workbook, without altering the daily cells on `Anexa_Pontaj` or `Pontaj`.
+   * **Include Catholic Easter & Pentecost public holidays**: Optional checkbox (unchecked by default; legal fixed holidays and Orthodox Easter/Pentecost are always included).
+3. **Leave Periods**: Add dates for your vacation or sick leaves. These intervals show live validation and automatic working-day counts in the UI, and populate the `Concedii Cd` summary table on the `Zile_libere+CO` sheet of the generated Monthly Timesheet workbook, without altering the daily cells on `Anexa_Pontaj` or `Pontaj`.
 4. **Observations**: Add text comments (e.g., delegations or special projects) to be appended at the bottom of the annex.
 5. Click **Download Excel** on the respective cards:
    * **Timesheet Annex**: Generates weekly sheets detailing day-by-day activities.
