@@ -139,7 +139,7 @@ Production servers do **not** need Node.js or Composer installed.
 
 1. **Download the latest release archive from GitLab UPT:**
    ```bash
-   wget https://gitlab.upt.ro/-/project/3650/uploads/b42465a3ac14feaf973ec1221bbed845/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
+   wget https://gitlab.upt.ro/-/project/3650/uploads/3f76b531c67942a5de521baec5210de4/dctistafftimekeepingapp-v1.1.1.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
    ```
 
 2. **Extract to your Nextcloud server's `apps` (or `custom_apps`) directory:**

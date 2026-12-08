@@ -28,10 +28,10 @@ Before deploying, fetch the release package onto your target server into `/tmp`:
 
 ```bash
 # Option A: Download directly using wget
-wget https://gitlab.upt.ro/-/project/3650/uploads/b42465a3ac14feaf973ec1221bbed845/dctistafftimekeepingapp.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
+wget https://gitlab.upt.ro/-/project/3650/uploads/3f76b531c67942a5de521baec5210de4/dctistafftimekeepingapp-v1.1.1.tar.gz -O /tmp/dctistafftimekeepingapp.tar.gz
 
 # Option B: Download using curl
-curl -fsSL "https://gitlab.upt.ro/-/project/3650/uploads/b42465a3ac14feaf973ec1221bbed845/dctistafftimekeepingapp.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
+curl -fsSL "https://gitlab.upt.ro/-/project/3650/uploads/3f76b531c67942a5de521baec5210de4/dctistafftimekeepingapp-v1.1.1.tar.gz" -o /tmp/dctistafftimekeepingapp.tar.gz
 ```
 
 ---
