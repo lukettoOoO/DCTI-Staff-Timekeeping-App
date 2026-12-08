@@ -58,6 +58,7 @@ final class UserIdentityHelperTest extends TestCase {
 		$this->assertSame('Cadru_Didactic', UserIdentityHelper::sanitizeFilenamePart('E2A78E33-0C83-4361-857D-7600B4482301'));
 		$this->assertSame('Cadru_Didactic', UserIdentityHelper::sanitizeFilenamePart('   '));
 		$this->assertSame('Ion_Popescu_test.xlsx', UserIdentityHelper::sanitizeFilenamePart("../../Ion: Popescu*;\r\ntest.xlsx"));
+		$this->assertSame('Test_User', UserIdentityHelper::sanitizeFilenamePart('../../Test/User:*?"<>|'));
 
 		$longName = str_repeat('Ș', 100);
 		$sanitized = UserIdentityHelper::sanitizeFilenamePart($longName);

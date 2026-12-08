@@ -112,8 +112,8 @@ function handleUploadComplete(data: { courses: Course[], user: string }): void {
 		showInfoToast(`${skippedOverlapCount} matching overlapping course(s) were left unclaimed for manual review.`)
 	}
 
-	// emit the 'fileUploaded' event to the parent component `App.vue` to hide the sidebar
-	emit('fileUploaded')
+	// emit the 'fileUploaded' event to the parent component `App.vue` to sync displayName and hide the sidebar
+	emit('fileUploaded', effectiveUser.value)
 }
 </script>
 

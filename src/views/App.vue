@@ -39,6 +39,7 @@ const isSidebarHidden = ref<boolean>(false) // "false" (default) or "true" (hidd
 const selectedMonth = ref<number>(readStoredNumber('dcti_selected_month', now.getMonth(), 0, 11)) // 0 to 11
 const selectedYear = ref<number>(readStoredNumber('dcti_selected_year', now.getFullYear(), 2000, 2100)) // selected year (defaults to stored or current year)
 const extractedCourses = ref<Course[]>([]) // array of extracted courses from the uploaded Excel timetable
+const hasPendingImport = ref<boolean>(false) // tracks whether extractedCourses has new/updated rows awaiting import into TimetableView
 const loggedInUserUid = ref<string>(initialIdentity.uid) // internal Nextcloud/AD UID (kept internal so AD UUIDs are never shown as names)
 const loggedInUser = ref<string>(initialIdentity.displayName) // the logged-in user's sanitized display name
 
@@ -95,12 +96,37 @@ function toggleSidebar(): void {
 	}
 }
 
+/**
+ * Updates extractedCourses when modified in TimetableData (upload, claim/unclaim, edit, add, delete)
+ * and marks the batch as pending auto-import for the next visit to TimetableView.
+ * @param updatedCourses - Updated array of extracted courses.
+ */
+function handleExtractedCoursesUpdate(updatedCourses: Course[]): void {
+	extractedCourses.value = updatedCourses
+	hasPendingImport.value = true
+}
+
+/**
+ * Syncs the sanitized display name returned by the upload endpoint and collapses the sidebar
+ * so the extracted courses table has full horizontal room.
+ * @param uploadedUser - Optional sanitized display name from the upload response.
+ */
+function handleFileUploaded(uploadedUser?: string): void {
+	if (uploadedUser) {
+		const safeName = sanitizeDisplayName(uploadedUser, loggedInUserUid.value)
+		if (safeName !== '') {
+			loggedInUser.value = safeName
+		}
+	}
+	hideSidebar()
+}
+
 // handlers for custom events emitted by child components to navigate between views
 /**
  * Handles the navigation to the view tab.
- * If the data payload contains courses, it updates the extractedCourses ref.
+ * If the data payload contains courses, it updates extractedCourses and marks them pending import.
  * If the data payload contains the user's name, it sanitizes and updates the loggedInUser ref.
- * Preserves the user's selected month/year and any unsaved extracted courses across tab switches, then opens the sidebar.
+ * Preserves the user's selected month/year and extracted courses across tab switches, then opens the sidebar.
  * @param dataPayload - Optional data payload containing the courses and/or the logged-in user's name.
  * @param dataPayload.courses - Optional array of extracted/claimed courses to import.
  * @param dataPayload.user - Optional sanitized display name returned after Excel upload.
@@ -108,6 +134,7 @@ function toggleSidebar(): void {
 function handleGoToView(dataPayload?: { courses?: Course[], user?: string }): void {
 	if (dataPayload?.courses) {
 		extractedCourses.value = dataPayload.courses
+		hasPendingImport.value = true
 	}
 	if (dataPayload?.user) {
 		const safeName = sanitizeDisplayName(dataPayload.user, loggedInUserUid.value)
@@ -196,20 +223,21 @@ function handleGoToUpload(): void {
 
 			<!-- upload panel: handles file uploading and parsing, keeps extractedCourses synced with App.vue, hides sidebar when file uploaded to give table more space -->
 			<TimetableData
-				v-if="activeTab === 'data'"
-				v-model:courses="extractedCourses"
+				v-show="activeTab === 'data'"
+				:courses="extractedCourses"
 				:current-user="loggedInUser"
+				@update:courses="handleExtractedCoursesUpdate"
 				@go-to-view="handleGoToView"
-				@file-uploaded="hideSidebar" />
+				@file-uploaded="handleFileUploaded" />
 
 			<!-- calendar view panel: displays activities, handles database sync, persists month/year, redirects to download and upload views -->
 			<TimetableView
 				v-if="activeTab === 'view'"
 				v-model:month="selectedMonth"
 				v-model:year="selectedYear"
-				:courses="extractedCourses"
+				:courses="hasPendingImport ? extractedCourses : []"
 				:user="loggedInUser"
-				@courses-imported="extractedCourses = []"
+				@courses-imported="hasPendingImport = false"
 				@go-to-download="handleGoToDownload"
 				@go-to-upload="handleGoToUpload" />
 
