@@ -753,34 +753,34 @@ function unclaimCourse(course: Course, index: number): void {
 
 /* apply ellipsis truncation only to display text columns so inputs/selects stay clean */
 .truncateCell {
-	max-width: 220px;
+	max-width: 170px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 .colType {
-	width: 140px;
+	width: 96px;
 }
 
 .colLocation {
-	width: 125px;
+	width: 115px;
 }
 
 .colDay {
-	width: 125px;
+	width: 96px;
 }
 
 .colInterval {
-	width: 185px;
+	width: 118px;
 }
 
 .colDuration {
-	width: 110px;
+	width: 82px;
 }
 
 .colActions {
 	width: 1%;
-	min-width: 236px;
+	min-width: 215px;
 }
 
 /* full-row tint highlighting courses selected for import */
@@ -846,10 +846,10 @@ function unclaimCourse(course: Course, index: number): void {
 /* ensure right-most action buttons (Edit + Unclaim + Delete) never clip against the vertical scrollbar */
 .table .colActions,
 .table .actionsCellWrapper {
-	padding-inline-end: 22px;
+	padding-inline-end: 16px;
 }
 
-/* flex action buttons cell alignment */
+/* compact table action buttons so Edit + Unclaim + Delete fit cleanly on 13" screens */
 .actionsCells {
 	display: flex;
 	gap: 6px;
@@ -858,6 +858,7 @@ function unclaimCourse(course: Course, index: number): void {
 
 .actionsCells button {
 	margin: 0;
+	padding-inline: 10px;
 }
 
 /* keep Edit / Unclaim buttons visually distinct from the tinted claimed row background */

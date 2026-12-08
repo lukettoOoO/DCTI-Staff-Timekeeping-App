@@ -17,7 +17,7 @@ Deploying or updating the application requires only **3 standard shell commands*
 ```
 
 > [!NOTE]
-> The pre-built release package (`dctistafftimekeepingapp.tar.gz`) is **~2.0 MB** and bundles all compiled assets (`js/`, `css/`) and production PHP dependencies (`vendor/`).
+> The pre-built release package (`dctistafftimekeepingapp.tar.gz`) is **~1.5 MB** and bundles all compiled assets (`js/`, `css/`) and production PHP dependencies (`vendor/`).
 > **Target servers do NOT require Node.js, npm, git, or Composer. Those are only used for development environments of the app.**
 
 ---
@@ -121,7 +121,7 @@ sudo nextcloud.occ app:enable dctistafftimekeepingapp
 
 ---
 
-## 3. Upgrades (Updating to a Newer Version)
+## 4. Upgrades (Updating to a Newer Version)
 
 The upgrade workflow uses the exact same steps, with `app:update` as the final command:
 
@@ -138,7 +138,7 @@ sudo chown -R <web_user>:<web_group> <path_to_custom_apps>/dctistafftimekeepinga
 
 ---
 
-## 4. Building the Release Archive (Developer Only)
+## 5. Building the Release Archive (Developer Only)
 
 Run the packager script locally or in CI:
 
@@ -147,13 +147,13 @@ Run the packager script locally or in CI:
 ```
 
 **Actions executed by the script:**
-1. Cleans previous `build/`, `js/`, and `css/` directories and compiles fresh frontend assets (`npm run build` $\rightarrow$ outputs `js/` and `css/`, stripping `.map` source maps from the archive).
+1. Cleans previous `build/`, `js/`, and `css/` directories and compiles fresh frontend assets (`npm run build` → outputs `js/` and `css/`, stripping `.map` source maps and `sourceMappingURL` comments from the archive).
 2. Installs isolated production PHP dependencies into the staging folder (`composer install --no-dev --no-scripts --optimize-autoloader`) and removes non-runtime `vendor/` tests, examples, and docs.
 3. Creates clean standalone archives: `dist/dctistafftimekeepingapp-v<version>.tar.gz` and `dist/dctistafftimekeepingapp.tar.gz`.
 
 ---
 
-## 5. Quick Reference & FAQ
+## 6. Quick Reference & FAQ
 
 * **Compatibility:** Nextcloud 31 to 40 (not released yet, for higher Nextcloud versions than 40, please update `info.xml` file), PHP 8.1 to 8.4 (validated on PHP 8.4).
 * **Required PHP Extensions:** `php-gd`, `php-zip`, `php-xml`, `php-mbstring`, and `php-intl` (required by Nextcloud and `PhpSpreadsheet` for Excel parsing/export; pre-installed in Docker/AIO).

@@ -58,7 +58,7 @@ Logging your activities and generating official documents is a simple 3-step pro
 
 ### 3. Customize & Download Documents
 1. Click **Next: Generate Documents** in the calendar header or select the **Document download** tab.
-2. Pre-fill your document metadata, if needed (preferences such as document name, academic rank, CRT number, Catholic holiday toggle, leave periods, and observations are saved per account in browser `localStorage`):
+2. Pre-fill your document metadata, if needed (preferences such as document name, academic rank, custom rank, CRT number, and the Catholic holiday toggle are saved per account in browser `localStorage`, while leave periods and custom observations remain scoped to the current export session):
    * **Name on Document** and **Nr. Crt.**
    * **Academic Rank** (select a predefined degree or write a custom one under *Other*).
    * **Month** and **Year** (defaults to the currently selected calendar date).
@@ -174,8 +174,8 @@ Production servers do **not** need Node.js or Composer installed.
 ### Alternative: Development Setup (Build from Git)
 If developing locally or contributing to the codebase:
 
-### 2. Build & Install Dependencies
-Run these commands in the `dctistafftimekeepingapp` project root (either on your server if using Option A, or on your local machine if using Option B):
+### 1. Build & Install Dependencies
+Run these commands in the `dctistafftimekeepingapp` project root:
 
 ```bash
 # 1. Install frontend dependencies
@@ -209,7 +209,7 @@ sudo chown -R www-data:www-data /var/www/nextcloud/custom_apps/dctistafftimekeep
 
 ---
 
-### 3. Enable the Application via OCC
+### 2. Enable the Application via OCC
 
 Run the app enable command using the web server user:
 
@@ -229,7 +229,7 @@ sudo -u apache php /var/www/html/nextcloud/occ app:enable dctistafftimekeepingap
 
 ---
 
-### 4. Database Schema and Version Updates
+### 3. Database Schema and Version Updates
 If you perform database updates, edit `appinfo/info.xml`, or upgrade the app version, run the update command:
 
 #### For Nextcloud AIO (Docker):
@@ -248,7 +248,7 @@ sudo -u apache php /var/www/html/nextcloud/occ app:update dctistafftimekeepingap
 
 ---
 
-### 5. Troubleshooting Common Installation Issues
+### 4. Troubleshooting Common Installation Issues
 
 * **`zsh: command not found: npm` or `bash: npm: command not found`:**
   Node.js and npm are not installed on the host. Follow the setup steps under [Prerequisites](#installing-build-tools-on-debian--ubuntu) to install Node.js 20+ and npm.
