@@ -162,34 +162,49 @@ function tokenizePersonName(rawName: string): string[] {
 
 /**
  * Checks whether every initial token matches the first letter of a distinct full token
- * outside already-consumed indices.
- * @param initialTokens - Single-character initial tokens.
- * @param targetFullTokens - Full name tokens from the user profile.
+ * outside already-consumed indices, optionally falling back to exact 1-character tokens
+ * present in the user's profile (e.g. middle initials like "Ion A. Popescu").
+ * @param initialTokens - Single-character alphabetic initial tokens.
+ * @param targetFullTokens - Full name tokens (length >= 2) from the user profile.
  * @param usedIndices - Indices in targetFullTokens already matched by full tokens.
+ * @param targetSingleTokens - Optional single-character alphabetic tokens from the user profile.
+ * @param usedSingleIndices - Optional indices in targetSingleTokens already consumed.
  * @return True if all initials match distinct target tokens.
  */
 function matchInitialTokensDistinct(
 	initialTokens: string[],
 	targetFullTokens: string[],
 	usedIndices: Set<number>,
+	targetSingleTokens: string[] = [],
+	usedSingleIndices: Set<number> = new Set<number>(),
 ): boolean {
 	for (const initial of initialTokens) {
-		const matchedIdx = targetFullTokens.findIndex(
+		const matchedFullIdx = targetFullTokens.findIndex(
 			(token, idx) => !usedIndices.has(idx) && token[0] === initial,
 		)
-		if (matchedIdx === -1) {
-			return false
+		if (matchedFullIdx !== -1) {
+			usedIndices.add(matchedFullIdx)
+			continue
 		}
-		usedIndices.add(matchedIdx)
+
+		const matchedSingleIdx = targetSingleTokens.findIndex(
+			(token, idx) => !usedSingleIndices.has(idx) && token === initial,
+		)
+		if (matchedSingleIdx !== -1) {
+			usedSingleIndices.add(matchedSingleIdx)
+			continue
+		}
+
+		return false
 	}
 	return true
 }
 
 /**
  * Checks if a timetable staff name matches the authenticated user's full display name.
- * Supports titles (including ing./asist./lect.), inverted "Popescu I." formats,
- * hyphenated AD names ("Luca-Adrian Mihuț"), and prevents collisions between colleagues
- * sharing the same surname and first-name initial when full given names differ.
+ * Supports exact normalized matches, numeric/single-character AD tokens ("test user 1", "Ion A. Popescu"),
+ * titles (including ing./asist./lect.), inverted "Popescu I." formats, hyphenated AD names ("Luca-Adrian Mihuț"),
+ * and prevents collisions between colleagues sharing the same surname and first-name initial when full given names differ.
  * @param staffName - The name of the staff member in the timetable (ex. "Prof. dr. ing. Popescu I.").
  * @param fullName - The display name of the user (ex. "Ion Popescu").
  * @return True if the staff name matches the user's name, false otherwise.
@@ -200,22 +215,47 @@ export function isMyCourse(staffName: string, fullName: string): boolean {
 	}
 
 	const trimmedStaff = staffName.trim().toLowerCase()
-	if (trimmedStaff === '' || trimmedStaff === 'unknown') {
+	const trimmedFull = fullName.trim().toLowerCase()
+	if (trimmedStaff === '' || trimmedStaff === 'unknown' || trimmedFull === '' || trimmedFull === 'unknown') {
 		return false
+	}
+
+	const normalizedStaff = normalizeText(staffName).replace(/\s+/g, ' ').trim()
+	const normalizedFull = normalizeText(fullName).replace(/\s+/g, ' ').trim()
+	if (normalizedStaff !== '' && normalizedStaff === normalizedFull) {
+		return true
 	}
 
 	const staffTokens = tokenizePersonName(staffName)
 	const userTokens = tokenizePersonName(fullName)
 
 	const fullStaffTokens = staffTokens.filter(t => t.length >= 2)
-	const initialStaffTokens = staffTokens.filter(t => t.length === 1)
+	const singleStaffTokens = staffTokens.filter(t => t.length === 1)
 	const fullUserTokens = userTokens.filter(t => t.length >= 2)
+	const singleUserTokens = userTokens.filter(t => t.length === 1)
 
 	if (fullStaffTokens.length === 0 || fullUserTokens.length === 0) {
 		return false
 	}
 
-	// Case 1: Timetable includes 2+ full name words (e.g. "Adrian Popa", "Luca-Adrian Mihuț")
+	// Verify non-alphabetic 1-character tokens (e.g. digit "1" in "test user 1") exist identically in userTokens
+	const usedSingleUserIndices = new Set<number>()
+	const alphabeticInitialTokens: string[] = []
+	for (const token of singleStaffTokens) {
+		if (!/^[a-z]$/.test(token)) {
+			const exactIdx = singleUserTokens.findIndex(
+				(ut, idx) => !usedSingleUserIndices.has(idx) && ut === token,
+			)
+			if (exactIdx === -1) {
+				return false
+			}
+			usedSingleUserIndices.add(exactIdx)
+		} else {
+			alphabeticInitialTokens.push(token)
+		}
+	}
+
+	// Case 1: Timetable includes 2+ full name words (e.g. "Adrian Popa", "Luca-Adrian Mihuț", "Prof. test user 1")
 	// Require full-word token matching so "Adrian Popa" never collides with "Andrei Popa"
 	if (fullStaffTokens.length >= 2) {
 		const allStaffInUser = fullStaffTokens.every(token => fullUserTokens.includes(token))
@@ -225,7 +265,7 @@ export function isMyCourse(staffName: string, fullName: string): boolean {
 			return false
 		}
 
-		if (initialStaffTokens.length === 0) {
+		if (alphabeticInitialTokens.length === 0) {
 			return true
 		}
 
@@ -235,12 +275,22 @@ export function isMyCourse(staffName: string, fullName: string): boolean {
 				usedIndices.add(idx)
 			}
 		})
-		return matchInitialTokensDistinct(initialStaffTokens, fullUserTokens, usedIndices)
+		return matchInitialTokensDistinct(
+			alphabeticInitialTokens,
+			fullUserTokens,
+			usedIndices,
+			singleUserTokens,
+			new Set<number>(usedSingleUserIndices),
+		)
 	}
 
-	// Case 2: Surname + initial(s) such as "Popescu I.", "I. Popescu", or "Mihuț L.A."
-	if (initialStaffTokens.length >= 1) {
+	// Case 2: Surname + initial(s)/single-char token(s) such as "Popescu I.", "I. Popescu", "Mihuț L.A.", or "Popescu I. A."
+	if (singleStaffTokens.length >= 1) {
 		const singleSurname = fullStaffTokens[0]!
+		if (alphabeticInitialTokens.length === 0) {
+			return fullUserTokens.length === 1 && fullUserTokens[0] === singleSurname
+		}
+
 		const surnameIndices: number[] = []
 		fullUserTokens.forEach((token, idx) => {
 			if (token === singleSurname) {
@@ -250,7 +300,18 @@ export function isMyCourse(staffName: string, fullName: string): boolean {
 
 		for (const surnameIdx of surnameIndices) {
 			const usedIndices = new Set<number>([surnameIdx])
-			if (matchInitialTokensDistinct(initialStaffTokens, fullUserTokens, usedIndices)) {
+			const allowSingleFallback = fullUserTokens.length === 1
+			// First try matching alphabetic initials strictly against fullUserTokens;
+			// allow fallback to singleUserTokens (middle initials) only if at least one full given name also matched (or user profile only has 1 full token).
+			if (matchInitialTokensDistinct(alphabeticInitialTokens, fullUserTokens, new Set<number>(usedIndices))) {
+				return true
+			}
+			const probeUsedFull = new Set<number>([surnameIdx])
+			const probeUsedSingle = new Set<number>(usedSingleUserIndices)
+			if (
+				matchInitialTokensDistinct(alphabeticInitialTokens, fullUserTokens, probeUsedFull, singleUserTokens, probeUsedSingle)
+				&& (allowSingleFallback || probeUsedFull.size > 1)
+			) {
 				return true
 			}
 		}

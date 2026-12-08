@@ -40,18 +40,52 @@ const showOnlyMyCourses = ref<boolean>(false) // if the user wants to see only t
 const selectedStaffFilter = ref<string>('') // selected staff filter for large department timetables
 const searchQuery = ref<string>('') // the search query for filtering activities
 
-// unique extracted staff names (from original parsed staff or current staff) for quick dropdown filtering
+/**
+ * Counts Unicode combining diacritical marks in a display label so diacritic-bearing
+ * staff spellings (e.g. "V. Stângaciu") are preferred over ASCII fallbacks ("V. Stangaciu").
+ * @param label - Raw staff name label.
+ * @return Number of combining diacritic marks in the decomposed string.
+ */
+function countDiacriticMarks(label: string): number {
+	const matches = label.normalize('NFD').match(/[\u0300-\u036f]/g)
+	return matches ? matches.length : 0
+}
+
+/**
+ * Produces a normalized, case- and diacritic-insensitive key for deduplicating staff names.
+ * @param label - Staff name string.
+ * @return Normalized comparison key.
+ */
+function normalizeStaffFilterKey(label: string): string {
+	return normalizeText(label).replace(/\s+/g, ' ').trim()
+}
+
+// unique extracted staff names (deduplicated case- and diacritic-insensitively, preferring diacritics)
 const uniqueStaffOptions = computed(() => {
-	const staffSet = new Set<string>()
+	const staffByKey = new Map<string, string>()
 	for (const course of internalCourses.value) {
-		const label = (course.original_staff ?? course.staff ?? '').trim()
-		if (label !== '') {
-			staffSet.add(label)
+		const label = (course.original_staff ?? course.staff ?? '').replace(/\s+/g, ' ').trim()
+		if (label === '') {
+			continue
+		}
+		const key = normalizeStaffFilterKey(label)
+		const existing = staffByKey.get(key)
+		if (existing === undefined) {
+			staffByKey.set(key, label)
+		} else {
+			const candidateDiacritics = countDiacriticMarks(label)
+			const existingDiacritics = countDiacriticMarks(existing)
+			if (
+				candidateDiacritics > existingDiacritics
+				|| (candidateDiacritics === existingDiacritics && existing === existing.toLowerCase() && label !== label.toLowerCase())
+			) {
+				staffByKey.set(key, label)
+			}
 		}
 	}
-	return Array.from(staffSet).sort((a, b) => {
-		if (a === 'Unknown') return 1
-		if (b === 'Unknown') return -1
+	return Array.from(staffByKey.values()).sort((a, b) => {
+		if (a.toLowerCase() === 'unknown') return 1
+		if (b.toLowerCase() === 'unknown') return -1
 		return a.localeCompare(b, 'ro')
 	})
 })
@@ -65,13 +99,13 @@ const filteredCoursesList = computed(() => {
 		list = list.filter(course => course.claimed === true)
 	}
 
-	// filter the list by selected staff member if chosen in the dropdown
+	// filter the list by selected staff member (case- and diacritic-insensitive match)
 	if (selectedStaffFilter.value !== '') {
-		const selected = selectedStaffFilter.value
+		const selectedKey = normalizeStaffFilterKey(selectedStaffFilter.value)
 		list = list.filter((course) => {
-			const originalLabel = (course.original_staff ?? course.staff ?? '').trim()
-			const currentLabel = (course.staff ?? '').trim()
-			return originalLabel === selected || currentLabel === selected
+			const originalKey = normalizeStaffFilterKey(course.original_staff ?? course.staff ?? '')
+			const currentKey = normalizeStaffFilterKey(course.staff ?? '')
+			return originalKey === selectedKey || currentKey === selectedKey
 		})
 	}
 
@@ -248,12 +282,18 @@ function addCourse(): void {
 		return
 	}
 
-	const startHour = parseHour(newCourse.value.start_time)
-	const endHour = parseHour(newCourse.value.end_time)
+	const day = newCourse.value.day || 'Monday'
+	const startTime = newCourse.value.start_time || '08:00'
+	const endTime = newCourse.value.end_time || '10:00'
+	const startHour = parseHour(startTime)
+	const endHour = parseHour(endTime)
 	if (startHour >= endHour) {
 		showWarningToast('Start time must be before end time.')
 		return
 	}
+
+	const shouldClaim = !props.currentUser || isMyCourse(staffName, props.currentUser)
+	const overlapsClaimed = shouldClaim && checkOverlap(day, startHour, endHour)
 
 	const createdCourse: Course = {
 		activity: activityName,
@@ -261,18 +301,22 @@ function addCourse(): void {
 		original_staff: staffName,
 		location: (newCourse.value.location ?? '').trim(),
 		type: newCourse.value.type || 'Curs',
-		day: newCourse.value.day || 'Monday',
-		start_time: newCourse.value.start_time || '08:00',
-		end_time: newCourse.value.end_time || '10:00',
-		duration_hours: calculateDuration(newCourse.value.start_time, newCourse.value.end_time),
-		claimed: !props.currentUser || isMyCourse(staffName, props.currentUser),
+		day,
+		start_time: startTime,
+		end_time: endTime,
+		duration_hours: calculateDuration(startTime, endTime),
+		claimed: shouldClaim && !overlapsClaimed,
 	}
 
 	// update the list of activities
 	const updated = [...internalCourses.value]
 	updated.push(createdCourse)
 	internalCourses.value = updated
-	showSuccessToast(`Activity "${activityName}" added to the list.`)
+	if (overlapsClaimed) {
+		showWarningToast(`Activity "${activityName}" was added unclaimed because it overlaps with another course already selected for import.`)
+	} else {
+		showSuccessToast(`Activity "${activityName}" added to the list.`)
+	}
 
 	// reset the new course form
 	newCourse.value = {
@@ -682,6 +726,7 @@ function unclaimCourse(course: Course, index: number): void {
 	max-height: 440px;
 	overflow-y: auto;
 	overflow-x: auto;
+	scrollbar-gutter: stable;
 	border: 1px solid var(--color-border, #ccc);
 	border-radius: var(--border-radius-large, 4px);
 	position: relative;
@@ -735,6 +780,7 @@ function unclaimCourse(course: Course, index: number): void {
 
 .colActions {
 	width: 1%;
+	min-width: 236px;
 }
 
 /* full-row tint highlighting courses selected for import */
@@ -795,6 +841,12 @@ function unclaimCourse(course: Course, index: number): void {
 
 .actionsCellWrapper {
 	white-space: nowrap;
+}
+
+/* ensure right-most action buttons (Edit + Unclaim + Delete) never clip against the vertical scrollbar */
+.table .colActions,
+.table .actionsCellWrapper {
+	padding-inline-end: 22px;
 }
 
 /* flex action buttons cell alignment */

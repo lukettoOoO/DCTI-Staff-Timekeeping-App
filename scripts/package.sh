@@ -62,8 +62,10 @@ cp -R templates "${TARGET_DIR}/"
 [ -f "LICENSE" ] && cp LICENSE "${TARGET_DIR}/"
 [ -f "README.md" ] && cp README.md "${TARGET_DIR}/"
 
-# Strip frontend source maps from the production release archive
+# Strip frontend source maps and any trailing sourceMappingURL comments from the production release archive
 find "${TARGET_DIR}/js" "${TARGET_DIR}/css" -type f -name '*.map' -delete
+find "${TARGET_DIR}/js" -type f \( -name '*.js' -o -name '*.mjs' \) -exec sed -i '/\/\/[@#] sourceMappingURL=/d' {} +
+find "${TARGET_DIR}/css" -type f -name '*.css' -exec sed -i 's|/\*[@#] sourceMappingURL=[^*]*\*/||g' {} +
 
 # 6. Install production-only PHP dependencies in an isolated staging copy
 #    so local workspace dev tools (phpunit, psalm, php-cs-fixer) stay intact.

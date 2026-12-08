@@ -113,6 +113,13 @@ onBeforeUnmount(() => {
 					</div>
 				</div>
 
+				<!-- subtle helper note clarifying recurrence scope when 'All weeks' is selected -->
+				<p v-if="selectedEditScope === 'all'" :class="$style.scopeHelperNote">
+					{{ editingCourse
+						? 'Applies to all linked weeks of this recurring series.'
+						: 'Applies for 6 consecutive months starting from the selected calendar month.' }}
+				</p>
+
 				<!-- text input for activity name -->
 				<div :class="$style.inputGroup">
 					<label for="new-modal-activity-name">Activity Name:</label>
@@ -283,6 +290,14 @@ onBeforeUnmount(() => {
 .scopeOptionActive {
 	background-color: var(--color-primary-element, #0082c9);
 	color: #ffffff;
+}
+
+/* compact helper text explaining the 6-month / series span under the scope toggle */
+.scopeHelperNote {
+	margin: -6px 0 8px;
+	font-size: 12px;
+	line-height: 1.35;
+	color: var(--color-text-maxcontrast, #666);
 }
 
 /* layout for modal buttons at the bottom */

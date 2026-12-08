@@ -88,7 +88,7 @@ class UserIdentityHelper {
 			return $fallback;
 		}
 		// replace HTTP header delimiters, path traversal characters, OS-reserved symbols, and whitespace with '_'
-		$replaced = preg_replace('/[\r\n\t\/\\\\:*"<>|;\s]+/u', '_', $displayName);
+		$replaced = preg_replace('/[\r\n\t\/\\\\:*?"<>|;\s]+/u', '_', $displayName);
 		// collapse consecutive underscores into a single separator
 		$collapsed = preg_replace('/_+/', '_', (string)$replaced);
 		$trimmed = trim((string)$collapsed, "._ \t\r\n");

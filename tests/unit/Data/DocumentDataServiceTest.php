@@ -206,4 +206,43 @@ final class DocumentDataServiceTest extends TestCase {
 		$this->assertSame(1, (int)$catholicHolSheet->getCell('D4')->getValue());
 		$catholicBook->disconnectWorksheets();
 	}
+
+	public function testAnnexShadesPublicHolidaysGrayAndRespectsCatholicToggle(): void {
+		$service = $this->createService();
+		$reader = new Xlsx();
+
+		// 1. Default (Orthodox + legal holidays active; Catholic Easter disabled) for April 2026
+		// Week 1 (30 Mar - 5 Apr 2026): D=30 Mar (out-of-month), F=1 Apr (workday), H=3 Apr (Catholic Good Friday), I=4 Apr (Saturday)
+		// Week 2 (6 Apr - 12 Apr 2026): D=6 Apr (Catholic Easter Monday), E=7 Apr (workday), H=10 Apr (Orthodox Good Friday)
+		$defaultAnnexPath = $service->generateAnnexTemplate([], [], 'Ion Popescu', 4, 2026, false);
+		$this->assertFileExists($defaultAnnexPath);
+
+		$defaultBook = $reader->load($defaultAnnexPath);
+		$week1Default = $defaultBook->getSheet(0);
+		$week2Default = $defaultBook->getSheet(1);
+
+		$this->assertSame('E7E6E6', $week1Default->getStyle('D9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('FCE4D6', $week1Default->getStyle('F9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('FCE4D6', $week1Default->getStyle('H9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('F4CCCC', $week1Default->getStyle('I9')->getFill()->getStartColor()->getRGB());
+
+		$this->assertSame('FCE4D6', $week2Default->getStyle('D9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('FCE4D6', $week2Default->getStyle('E9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('E7E6E6', $week2Default->getStyle('H9')->getFill()->getStartColor()->getRGB());
+		$defaultBook->disconnectWorksheets();
+
+		// 2. Catholic Easter enabled for April 2026 -> 3 Apr (Week 1 col H) and 6 Apr (Week 2 col D) become gray (#E7E6E6)
+		$catholicAnnexPath = $service->generateAnnexTemplate([], [], 'Ion Popescu', 4, 2026, true);
+		$this->assertFileExists($catholicAnnexPath);
+
+		$catholicBook = $reader->load($catholicAnnexPath);
+		$week1Catholic = $catholicBook->getSheet(0);
+		$week2Catholic = $catholicBook->getSheet(1);
+
+		$this->assertSame('E7E6E6', $week1Catholic->getStyle('H9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('E7E6E6', $week2Catholic->getStyle('D9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('FCE4D6', $week2Catholic->getStyle('E9')->getFill()->getStartColor()->getRGB());
+		$this->assertSame('E7E6E6', $week2Catholic->getStyle('H9')->getFill()->getStartColor()->getRGB());
+		$catholicBook->disconnectWorksheets();
+	}
 }

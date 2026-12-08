@@ -7,7 +7,11 @@ export default createAppConfig(
 	},
 	{
 		createEmptyCSSEntryPoints: true,
-		extractLicenseInformation: true,
-		thirdPartyLicense: false,
+		extractLicenseInformation: {},
+		config: (env) => ({
+			build: {
+				sourcemap: env.mode === 'development',
+			},
+		}),
 	},
 )

@@ -1058,7 +1058,7 @@ class DocumentDataService {
 
 		$bgGray = ['fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'E7E6E6']]];
 		foreach ($week['dates'] as $i => $dateObj) {
-			if ((int)$dateObj->format('n') !== $month) {
+			if ((int)$dateObj->format('n') !== $month || in_array($dateObj->format('m-d'), $holidays, true)) {
 				$col = $colLetters[$i];
 				$sheet->getStyle($col . '9:' . $col . '22')->applyFromArray($bgGray);
 			}

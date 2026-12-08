@@ -146,6 +146,11 @@ const hoursSummary = computed(() => {
  * @return True if there is an overlap, false otherwise.
  */
 function hasOverlapAcrossWeeksWhenApplyingToAll(): boolean {
+	// standalone or decoupled occurrence (parent_activity_id == null) updates only itself, never other weeks
+	if (editingCourse.value && (editingCourse.value.parent_activity_id === undefined || editingCourse.value.parent_activity_id === null)) {
+		return false
+	}
+
 	const targetDay = newActivity.value.day || (editingCourse.value ? editingCourse.value.day : '') // gets the target day
 	if (!targetDay) {
 		return false
@@ -389,7 +394,12 @@ async function persistActivity(): Promise<void> {
 		return
 	}
 
-	if (selectedEditScope.value === 'current') {
+	const isEditingStandalone = Boolean(
+		editingCourse.value
+		&& (editingCourse.value.parent_activity_id === undefined || editingCourse.value.parent_activity_id === null),
+	)
+
+	if (selectedEditScope.value === 'current' || isEditingStandalone) {
 		if (checkOverlap(newActivity.value.day!, startHour, endHour, editingCourse.value)) {
 			showWarningToast('This activity overlaps with an existing one on the selected day.')
 			return
@@ -460,7 +470,7 @@ async function persistActivity(): Promise<void> {
 		const payload = {
 			...newActivity.value,
 			week_key: currentWeekKey,
-			edit_scope: selectedEditScope.value,
+			edit_scope: isEditingStandalone ? 'current' : selectedEditScope.value,
 		}
 
 		// save single activity (or update)
@@ -582,8 +592,9 @@ async function initializeCourses(): Promise<void> {
 			return Boolean(props.user) && isMyCourse(course.staff, props.user)
 		})
 
-		// if no courses are claimed yet, leave extractedCourses untouched so returning to Upload keeps the table
+		// if no courses are claimed right now, clear the pending-import flag while preserving extractedCourses in App.vue
 		if (myExcelCourses.length === 0) {
+			emit('coursesImported')
 			return
 		}
 

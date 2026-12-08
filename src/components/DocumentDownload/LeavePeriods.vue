@@ -54,6 +54,17 @@ function evaluateLeave(leave: { start: string, end: string }): {
 	}
 }
 
+// count of valid leave periods so the aggregate pill is rendered only when summing 2+ periods
+const validLeavePeriodCount = computed(() => {
+	let count = 0
+	for (const leave of internalLeavePeriods.value) {
+		if (evaluateLeave(leave).status === 'valid') {
+			count++
+		}
+	}
+	return count
+})
+
 // total working days across all valid leave periods
 const totalValidLeaveDays = computed(() => {
 	let sum = 0
@@ -140,7 +151,7 @@ function removeLeavePeriod(index: number): void {
 			<button type="button" class="button" @click="addLeavePeriod">
 				&plus; Add Leave Period
 			</button>
-			<span v-if="totalValidLeaveDays > 0" :class="$style.totalDaysPill">
+			<span v-if="validLeavePeriodCount > 1" :class="$style.totalDaysPill">
 				Total leave working days (Concedii Cd): <strong>{{ totalValidLeaveDays }}</strong>
 			</span>
 		</div>
